@@ -627,11 +627,16 @@ static void whose_calendar()
     expect(hc::race_dates(p.at, 14, L, read, &team, d) && d.weekends == 2 && d.left == 1 && d.first == 0 && d.last == 60,
            "which holds its race dates");
     std::string text = hc::source_text("team", p, true);
-    expect(text == "; source: team calendars, the player's (3 of 3 read, 1 to 2 race weekends each)", "named in the line" + text);
+    expect(text == "; source: team calendars, the player's (1 with the player's key, 3 of 3 read, 1 to 2 race weekends each)",
+           "named in the line" + text);
     const uint32_t absent = 0x0fff0001, renumbered = own ^ 0x0500;
     expect(!hc::pick_calendar(l, &absent, 14, L, read, &team).at, "a team with no calendar gets none, not another team's");
     expect(hc::pick_calendar(l, &renumbered, 14, L, read, &team).at == p.at, "the key's second byte does not count");
+    team.put<uint32_t>(LISTED + 2 * hc::TEAM_CALENDAR_SIZE + hc::CALENDAR_OWNER, renumbered);
+    p = hc::pick_calendar(l, &own, 14, L, read, &team);
+    expect(p.matches == 2 && p.at == LISTED + hc::TEAM_CALENDAR_SIZE, "two teams that differ only there are counted");
     p = hc::pick_calendar(l, nullptr, 14, L, read, &team);
+    expect(!p.matches, "with no owner none matches");
     expect(p.at == LISTED + hc::TEAM_CALENDAR_SIZE, "with no owner the first one with the most race weekends");
     text = hc::source_text("driver", p, false);
     expect(text.find("driver calendars, the one with the most race weekends (3 of 3") != std::string::npos, "said so" + text);
@@ -651,6 +656,32 @@ static void whose_calendar()
     team.put<uint64_t>(SEASON + hc::TEAM_CALENDARS_END, LISTED + hc::TEAM_CALENDAR_SIZE + 8);
     l = hc::team_calendars(SEASON, read, &team);
     expect(!hc::list_reads(l) && !hc::pick_calendar(l, &own, 14, L, read, &team).calendars, "nor one of another size");
+}
+
+static void fixes_on_a_team_calendar()
+{
+    expect(hc::looks_at_teams(true, true), "My Team without driver calendars is looked up among the teams");
+    expect(!hc::looks_at_teams(false, true) && !hc::looks_at_teams(false, false) && !hc::looks_at_teams(true, false),
+           "a driver career never is, nor is a career whose driver calendars read");
+
+    std::vector<Def> defs{{1, hc::SEASON_BREAK, 15}, {2, hc::RACE_WEEKEND, 4}, {3, hc::RACE_WEEKEND, 4}};
+    const uint32_t own = 0x01230001;
+    auto today = [&](const std::vector<std::pair<uint16_t, uint8_t>> &items, const std::vector<int> &def_of, uint16_t day) {
+        Memory m;
+        calendar(m, items, defs, def_of);
+        m.put<uint32_t>(CAL + hc::CALENDAR_OWNER, own);
+        hc::CalendarPick p = hc::pick_calendar({CAL, CAL + hc::TEAM_CALENDAR_SIZE, hc::TEAM_CALENDAR_SIZE, hc::CALENDAR_OWNER},
+                                               &own, day, L, read, &m);
+        std::vector<hc::Item> out;
+        expect(p.at == CAL && hc::collect(p.at, day, L, read, &m, out), "a team calendar's items read");
+        return out;
+    };
+    std::vector<hc::Item> items = today({{10, 1}, {12, 1}}, {0, 1}, 13);
+    expect(!hc::breaks_before_weekend(items, false).breaks.empty(), "a season break over a race weekend is found on it");
+    items = today({{10, 1}, {13, 0}}, {1, 2}, 13);
+    hc::Weekend done{1, 10, hc::WEEKEND_COMPLETE, 4, 5, 5, "race", "", true};
+    hc::OverlapFix f = hc::finished_overlap(items, false, done);
+    expect(f.finished == 0 && f.next == 1, "and so is a finished weekend over the next one");
 }
 
 static void rounds_against_dates()
@@ -681,6 +712,7 @@ int main()
 {
     race_dates_left();
     whose_calendar();
+    fixes_on_a_team_calendar();
     rounds_against_dates();
     more_weekends_than_rounds();
     secret_meeting_on_p1();
