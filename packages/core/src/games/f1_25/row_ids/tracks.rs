@@ -24,7 +24,45 @@ pub fn is_added_track_id(id: i64) -> bool {
     (STOCK_TRACK_MAX + 1..=TRACK_STAT_MAX).contains(&id)
 }
 
+/// The ids for a track of the game's database that gives its own up for a room, best first: from the middle, away from
+/// the rows a build adds, from the lowest up, and the records the core adds, from the highest down. Another player's
+/// tracks have those numbers too.
+pub fn aside_track_ids() -> impl Iterator<Item = i64> {
+    const FIRST: i64 = 150;
+    (STOCK_TRACK_MAX + 1..=FIRST)
+        .rev()
+        .chain(FIRST + 1..=TRACK_STAT_MAX)
+}
+
+#[cfg(test)]
+thread_local! {
+    static MOVES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Turns [`game_tracks_move`] on or off for this test's thread.
+#[cfg(test)]
+pub fn move_game_tracks(on: bool) {
+    MOVES.with(|m| m.set(on));
+}
+
+/// Whether a track of the game's database gives its id up for a race room whose host has another track with it. Off
+/// until it has been seen in a room of two games; `SWOFTY_TRACK_MOVES=1` turns it on.
+pub fn game_tracks_move() -> bool {
+    #[cfg(test)]
+    if MOVES.with(std::cell::Cell::get) {
+        return true;
+    }
+    std::env::var_os("SWOFTY_TRACK_MOVES").is_some_and(|v| v == "1")
+}
+
 impl Store {
+    /// Whether this store keeps `id` for a track, on or off.
+    pub fn keeps_track_id(&self, id: i64) -> bool {
+        self.by_id
+            .get(TRACK_TABLE)
+            .is_some_and(|ids| ids.contains_key(&id))
+    }
+
     /// The room host's id for the track `code` of `addon`, for a row the game's database already has. It comes from
     /// another player's PC, so one no added track can have is none. A guest's build takes it in a career room too, since
     /// the save the host sends holds the host's ids. None for the ids a career lends its host: the save may hold the id
