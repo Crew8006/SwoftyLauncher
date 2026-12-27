@@ -1,7 +1,7 @@
 use swofty_formats::erp::{Erp, ErpFile, Fragment, HEADER_LEN, MAGIC, Resource, STORED, ZSTD};
 
 use super::*;
-use crate::build::frames::{Owner, fit_frames, in_track};
+use crate::build::frames::{Owner, fit_frames, frames_key, in_track};
 
 /// A zstd frame of one raw block with an 8 MiB window and no content size.
 fn wide_frame(data: &[u8]) -> Vec<u8> {
@@ -163,6 +163,176 @@ fn an_archive_builds_make_in_folders_of_their_own_is_kept_once() {
     }
     assert_eq!(placed[0], placed[1]);
     assert_eq!(rig.kept().len(), 1, "both builds use one kept archive");
+}
+
+/// The records and use marks the archive cache of `rig` holds, by their extension.
+fn entries(rig: &Rig, extension: &str) -> usize {
+    std::fs::read_dir(rig.cache().join(crate::cache::ARCHIVES_DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .flat_map(|sub| std::fs::read_dir(sub.path()).into_iter().flatten().flatten())
+        .filter(|e| e.path().extension().is_some_and(|x| x == extension))
+        .count()
+}
+
+/// Words picked by a fixed generator, as a zstd frame of raw blocks with an 8 MiB window: enough of them
+/// that the level and the window both decide the bytes a refit writes.
+fn fixed_wide_archive() -> Vec<u8> {
+    const WORDS: [&[u8]; 8] = [
+        b"kerb ",
+        b"apex ",
+        b"gravel ",
+        b"barrier ",
+        b"asphalt ",
+        b"marshal ",
+        b"pit ",
+        b"grid ",
+    ];
+    let mut state = 1u32;
+    let mut data = Vec::new();
+    while data.len() < 3 << 20 {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        data.extend_from_slice(WORDS[(state >> 29) as usize]);
+    }
+    let mut raw = vec![0x28, 0xb5, 0x2f, 0xfd, 0, 0x68];
+    let blocks = data.chunks(128 << 10).count();
+    for (at, block) in data.chunks(128 << 10).enumerate() {
+        let head = (block.len() as u32) << 3 | u32::from(at + 1 == blocks);
+        raw.extend_from_slice(&head.to_le_bytes()[..3]);
+        raw.extend_from_slice(block);
+    }
+    archive(Fragment::new(*b"mesh", data.len() as u64, 0, ZSTD, raw))
+}
+
+#[test]
+fn the_key_holds_the_file_and_the_refit_and_nothing_of_the_launcher() {
+    assert_eq!(
+        frames_key("id", "mod.ring: tracks/ring.ERP"),
+        "6402f2980d5db492aac50b6c98e71f27fb99545f718b5123bbea110b66c50966"
+    );
+}
+
+/// A kept refit outlives launcher updates, so other bytes from the same archive need another
+/// `REFIT_VERSION`: raise it and pin both again.
+#[test]
+fn a_refit_writes_the_bytes_its_version_stands_for() {
+    let rig = Rig::new("golden");
+    let src = rig.root.join("addon/fixed.erp");
+    std::fs::write(&src, fixed_wide_archive()).unwrap();
+    let mut built = rig.built(1, &src);
+    fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+    let out = std::fs::read(&built.plan.added["tracks/ring.ERP"]).unwrap();
+    let written = crate::game_folder::baseline::hex(&<sha2::Sha256 as sha2::Digest>::digest(&out));
+    assert_eq!(
+        (swofty_formats::erp::REFIT_VERSION, written.as_str()),
+        (
+            1,
+            "4651d5d9ed42d3c2354cd3ba18cf91bf3e0174c7c176ff08ae4eba4cc46dc7e1"
+        )
+    );
+}
+
+/// A frame of one raw block behind the header `head`, the part after the magic.
+fn headed_frame(head: &[u8]) -> Vec<u8> {
+    let mut raw = vec![0x28, 0xb5, 0x2f, 0xfd];
+    raw.extend_from_slice(head);
+    raw.extend_from_slice(&[0x19, 0, 0, b'a', b'b', b'c']);
+    raw
+}
+
+/// What counts as nothing to pack is kept like a refit is, so a change of it needs another
+/// `REFIT_VERSION` too. The limit is a reach of 1 MiB, told by a window or by a content size.
+#[test]
+fn a_frame_is_packed_again_only_past_the_reach_its_version_stands_for() {
+    let rig = Rig::new("reach");
+    let sized = |size: u32| [&[0xa0][..], &size.to_le_bytes()].concat();
+    let zstd = |head: &[u8]| Fragment::new(*b"mesh", 3, 0, ZSTD, headed_frame(head));
+    let found: Vec<bool> = [
+        Fragment::new(*b"mesh", 3, 0, STORED, b"abc".to_vec()),
+        zstd(&[0, 0x50]),
+        zstd(&[0, 0x51]),
+        zstd(&sized(1 << 20)),
+        zstd(&sized((1 << 20) + 1)),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(at, fragment)| {
+        let src = rig.root.join(format!("addon/{at}.erp"));
+        std::fs::write(&src, archive(fragment)).unwrap();
+        ErpFile::open(&src).unwrap().needs_refit().unwrap()
+    })
+    .collect();
+    assert_eq!(
+        (swofty_formats::erp::REFIT_VERSION, found),
+        (1, vec![false, false, true, false, true])
+    );
+}
+
+#[test]
+fn a_small_file_replaced_with_its_size_and_write_time_kept_is_packed_again() {
+    let rig = Rig::new("replaced");
+    let src = rig.root.join("addon/car.erp");
+    let placed: Vec<Vec<u8>> = [b"kerb ".repeat(900), b"apex ".repeat(900)]
+        .iter()
+        .enumerate()
+        .map(|(n, data)| {
+            let written = std::fs::metadata(&src).and_then(|m| m.modified()).ok();
+            let fragment = Fragment::new(*b"mesh", data.len() as u64, 0, ZSTD, wide_frame(data));
+            std::fs::write(&src, archive(fragment)).unwrap();
+            if let Some(written) = written {
+                let file = std::fs::File::options().write(true).open(&src).unwrap();
+                file.set_modified(written).unwrap();
+            }
+            let mut built = rig.built(n, &src);
+            fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+            std::fs::read(&built.plan.added["tracks/ring.ERP"]).unwrap()
+        })
+        .collect();
+    assert_ne!(placed[0], placed[1]);
+}
+
+#[test]
+fn a_later_build_takes_nothing_to_pack_from_the_cache() {
+    let rig = Rig::new("nothing");
+    let plain = archive(Fragment::new(*b"mesh", 3, 0, STORED, b"abc".to_vec()));
+    let addon = rig.root.join("addon/car.erp");
+    std::fs::write(&addon, &plain).unwrap();
+    let made = rig.cache().join("maps/ring/car.erp");
+    std::fs::create_dir_all(made.parent().unwrap()).unwrap();
+    std::fs::write(&made, &plain).unwrap();
+    for src in [&addon, &made] {
+        let before = (entries(&rig, "json"), entries(&rig, "used"));
+        for (n, used) in [(1, 0), (2, 1)] {
+            let mut built = rig.built(n, src);
+            fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+            assert_eq!(&built.plan.added["tracks/ring.ERP"], src);
+            assert_eq!(entries(&rig, "json"), before.0 + 1, "{}", src.display());
+            assert_eq!(entries(&rig, "used"), before.1 + used, "{}", src.display());
+        }
+    }
+}
+
+#[test]
+fn a_later_build_links_the_kept_refit() {
+    let rig = Rig::new("linked");
+    for (n, used) in [(1, 0), (2, 1)] {
+        let mut built = rig.built(n, &rig.track);
+        fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+        assert_eq!(entries(&rig, "used"), used);
+    }
+}
+
+#[test]
+fn a_result_with_a_frame_kept_as_it_is_is_not_reused() {
+    let rig = Rig::new("partly");
+    let short = archive(Fragment::new(*b"mesh", 4, 0, ZSTD, wide_frame(b"abc")));
+    let src = rig.root.join("addon/short.erp");
+    std::fs::write(&src, short).unwrap();
+    let mut built = rig.built(1, &src);
+    fit_frames(&mut built, &rig.cache(), true, &nothing, &|| Ok(())).unwrap();
+    assert!(built.lines[0].contains("kept as it is"), "{:?}", built.lines);
+    assert_eq!(entries(&rig, "json"), 0);
 }
 
 #[test]
