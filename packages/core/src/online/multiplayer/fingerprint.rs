@@ -361,6 +361,15 @@ fn changes_data(m: &AddonManifest) -> bool {
     ops || m.launcher.as_ref().is_some_and(|l| l.build) || m.kind.iter().any(|k| *k != Kind::Native)
 }
 
+fn core_print(h: &mut Sha256, dll: Option<&str>, switched: Option<&str>) {
+    h.update(format!("dll {}\0", dll.unwrap_or("none")));
+    h.update(CORE_MANIFEST);
+    h.update(CORE_DB);
+    if let Some(switched) = switched {
+        h.update(format!("\0{switched}"));
+    }
+}
+
 fn source(store: &Store, m: &AddonManifest, hashes: &mut Files) -> Result<Source> {
     if store.is_builtin(&m.id) {
         let mut h = Sha256::new();
@@ -368,9 +377,8 @@ fn source(store: &Store, m: &AddonManifest, hashes: &mut Files) -> Result<Source
         if m.id == CORE_ID {
             let dll = loader_dir().map(|d| d.join(CORE_DLL)).filter(|p| p.is_file());
             let dll = dll.map(|p| hashes.sha256(&p)).transpose()?;
-            h.update(format!("dll {}\0", dll.as_deref().unwrap_or("none")));
-            h.update(CORE_MANIFEST);
-            h.update(CORE_DB);
+            let build = crate::games::by_id(&m.compat.game).and_then(|g| g.build);
+            core_print(&mut h, dll.as_deref(), build.and_then(|b| b.switched()));
         } else {
             h.update(serde_json::to_vec(m).expect("serialisable"));
         }
@@ -1304,6 +1312,16 @@ mod tests {
         assert_eq!(*sha, hex(&h.finalize()));
         assert_eq!(f.launcher, env!("CARGO_PKG_VERSION"));
         std::fs::remove_dir_all(&store.root).ok();
+    }
+
+    #[test]
+    fn a_player_who_builds_without_keeping_list_rows_has_another_core_print() {
+        let print = |switched| {
+            let mut h = Sha256::new();
+            core_print(&mut h, None, switched);
+            hex(&h.finalize())
+        };
+        assert_ne!(print(Some("list rows off")), print(None));
     }
 
     const PACKAGE: &str = "content.package:t.a/season";
