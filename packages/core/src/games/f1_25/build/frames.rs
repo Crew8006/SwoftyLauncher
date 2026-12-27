@@ -89,6 +89,13 @@ fn record(archives: &Path, key: &str) -> PathBuf {
     ArchiveEntry::at(archives, key).path().with_extension("json")
 }
 
+/// Marks the entry under `key`, when there is one, as a refit of frames.
+fn mark(archives: &Path, key: &str) {
+    if record(archives, key).is_file() {
+        crate::cache::mark_frames(ArchiveEntry::at(archives, key).path());
+    }
+}
+
 /// What the cache takes as the contents of an archive.
 enum Contents {
     Known(String),
@@ -98,15 +105,16 @@ enum Contents {
     },
 }
 
-/// The [`Contents`] of `src`. Another file than a build's is known as the build hash knows it: a small one by
-/// its data, a larger one by its path, size and write time. A file a build made is known by its data, since
-/// each build writes it to a folder of its own, and one with nothing to pack also by its size and write time,
-/// which a link keeps, so a later build does not open it. `read` counts the bytes of the files read in full.
+/// The [`Contents`] of `src`. A file of an addon or one a build hook wrote, wherever it is, is known as the
+/// build hash knows it: a small one by its data, a larger one by its path, size and write time. A file a build
+/// made is known by its data, since each build writes it to a folder of its own, and one with nothing to pack
+/// also by its size and write time, which a link keeps, so a later build does not open it. `read` counts the
+/// bytes of the files read in full.
 fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u64) -> Result<Contents> {
     let unreadable = || Error::Other(format!("{} can't be read", src.display()));
     let meta = std::fs::metadata(src).map_err(io_err(src))?;
-    if !src.starts_with(cache) {
-        let hook = cache.parent().is_some_and(|root| hook_written(root, src));
+    let hook = cache.parent().is_some_and(|root| hook_written(root, src));
+    if hook || !src.starts_with(cache) {
         return match small_file_digest(src, &meta, hook)? {
             Some(digest) => {
                 *read += meta.len();
@@ -120,12 +128,14 @@ fn contents(src: &Path, cache: &Path, archives: &Path, name: &str, read: &mut u6
     let nothing = record(archives, &key);
     if nothing.is_file() {
         crate::cache::mark_used(ArchiveEntry::at(archives, &key).path());
+        mark(archives, &key);
         return Ok(Contents::Nothing { earlier: true });
     }
     if !ErpFile::open(src)?.needs_refit()? {
         let dir = nothing.parent().expect("has parent");
         if std::fs::create_dir_all(dir).is_ok() {
             std::fs::write(&nothing, b"[0,[]]").ok();
+            mark(archives, &key);
         }
         return Ok(Contents::Nothing { earlier: false });
     }
@@ -261,6 +271,7 @@ fn one(job: &Job, cache: &Path, go_on: &mut dyn FnMut(usize, usize) -> bool) -> 
     if partly {
         std::fs::remove_file(record(&archives, &key)).ok();
     }
+    mark(&archives, &key);
     made.earlier = !looked;
     made.packed = packed;
     if packed > 0 {
