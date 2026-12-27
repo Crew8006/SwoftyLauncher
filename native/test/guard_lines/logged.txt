@@ -388,6 +388,9 @@
 [ui] walk guard off: the walk's exit is not readable
 [ui] walk guard off: %s is not preceded by the walk's exit
 
+[log engine/save_pool_guard.cpp]
+%s
+
 [log engine/slow_load_guard.cpp]
 [boot] slow load guard: the startup job waited on at F1_25.exe+0x%llx had not finished after %llu ms; ending the game with its own abort
 [boot] slow load guard: the startup job waited on at F1_25.exe+0x%llx finished after %llu ms, past the game's 15 s limit; the load goes on instead of closing
@@ -509,6 +512,7 @@
 [pit] guard: vehicle %u has no race slot, %s car in the pit strategy check; %s%s
 
 [log guard.cpp]
+%s
 %s
 %s
 %s

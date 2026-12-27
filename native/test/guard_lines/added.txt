@@ -309,6 +309,12 @@ unresolved [replay] saved race log off: needs Car_State_Read_Snapshot, Game_MidS
 armed [replay] saved race log armed: a mid-race save and the race restored from it are logged with each car's parts, the restored one with each car's place in it
 not_installed [replay] saved race log did not install (see the [core] lines)
 
+[save_pool]
+off [saves] temp pool guard off (SWOFTY_SAVE_POOL_FIT=1 turns it on)
+unresolved [saves] temp pool guard off: needs Ne_MemoryHeap_GetLargestFreeBlock, site_Game_SavePool_Ready, site_Game_LoadPool_ReadyA and site_Game_LoadPool_ReadyB, which this build does not resolve
+armed [saves] temp pool guard armed: when Windows is short of memory a save takes a smaller temp pool that fits
+not_installed [saves] temp pool guard did not install (see the [core] lines)
+
 [hook spare_heap]
 off [render] spare heap guard off (SWOFTY_GRAPHICS_HEAP_SPARE=%s)
 failed [render] spare heap guard: the hook failed: %s
