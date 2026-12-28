@@ -19,6 +19,14 @@ pub fn kept_counts_line(name: &str, n: usize) -> String {
     )
 }
 
+/// The build warning for `n` changes of the imported mod `name` into rows the addon `other` added.
+pub fn kept_rows_line(name: &str, other: &str, n: usize) -> String {
+    format!(
+        "{name}: {n} change(s) in its database left out: they would overwrite a row {other} added, so what {name} \
+         puts in that place is missing. Turn {name} or {other} off"
+    )
+}
+
 /// The build warning for `n` removals of records the tracks add that addon `name` asked for.
 pub fn track_removals_line(name: &str, n: usize) -> String {
     format!(
