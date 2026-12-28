@@ -197,6 +197,16 @@ mod tests {
     }
 
     #[test]
+    fn a_block_from_an_unknown_antivirus_says_nothing_of_mcafee() {
+        for code in [225, 226, 5] {
+            let text = Block::from_code(Path::new(CLI), code).unwrap().text();
+            assert!(!text.contains("McAfee"), "{text}");
+        }
+        let text = missing(Path::new(CLI));
+        assert!(!text.contains("McAfee"), "{text}");
+    }
+
+    #[test]
     fn access_denied_points_at_the_antivirus_and_the_folder() {
         let b = Block::from_code(Path::new(CLI), 5).unwrap();
         assert_eq!(b.blocker(), Some(Blocker::AccessDenied));
