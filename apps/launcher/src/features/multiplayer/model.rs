@@ -144,6 +144,30 @@ pub(crate) fn blocker_line(b: &Blocker) -> String {
         ),
         Blocker::Game => tr("Your F1 25 is another version than the host's").to_owned(),
         Blocker::Dlc => tr("Your F1 25 content differs from the host's").to_owned(),
+        Blocker::Managed {
+            name,
+            version,
+            mine: Some(mine),
+        } if mine < version => trf!(
+            "Your {name} is {mine} and the host has {version}; press Update in Swofty Launcher, restarting it first if Play doesn't say Update",
+            name = name,
+            mine = mine,
+            version = version
+        ),
+        Blocker::Managed {
+            name,
+            version,
+            mine: Some(mine),
+        } => trf!(
+            "The host's {name} is {version}, older than your {mine}; ask them to press Update in Swofty Launcher, restarting it first if Play doesn't say Update",
+            name = name,
+            version = version,
+            mine = mine
+        ),
+        Blocker::Managed { name, mine: None, .. } => trf!(
+            "You don't have {name} yet. Swofty Launcher installs it by itself: restart it, wait for that to finish, then join",
+            name = name
+        ),
         Blocker::Builtin { name, version } => trf!(
             "The host's launcher has {name} {version} built in; update to the same version to join",
             name = name,
