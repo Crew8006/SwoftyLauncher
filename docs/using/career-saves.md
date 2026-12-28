@@ -40,6 +40,8 @@ The list is built at **Play** from the save the game loads in that session: the 
 
 A career you start is added to the list at the next **Play**. To go back to it before then, choose **New Career**, then **Driver Career** or **My Team** and the career's season: the game's own Resume Career screen opens and has it.
 
+In an add-on career whose seasons rename the teams, a row names the team as that season does.
+
 ```text
 CAREER                                                                    10 careers
 
