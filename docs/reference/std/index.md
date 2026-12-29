@@ -161,6 +161,8 @@ Each entry names the header, the `SwoftyApi` member and its API version, the fea
 - **Screens, tiles and assets**
   - **[UI](./ui)**: screens and home tiles come from an addon operation, not a `SwoftyApi` table.
   - **Assets** (`swofty/assets.hpp`): runtime asset loading. `assets`, API 4. See [Asset API](/reference/addons/asset-api).
+- **Data and helpers**
+  - **[JSON](./json)** (`swofty/json.hpp`): parse, build, read, write and patch JSON text, with JSON Pointers (the keyed form too) and merge patches for keyed lists. Header only; any API version; any thread.
 
 The merged engine-side contract for the version-5 tables is in [the native-libraries design](/design/native-libraries).
 
@@ -200,6 +202,7 @@ packages/sdk/include/
   swofty/mem.hpp            guarded memory reads: read, in_image, object_like, c_string
   swofty/game_mem.hpp       data binding writes and game allocator calls (not in the template's native/include/)
   swofty/assets.hpp         runtime asset loading
+  swofty/json.hpp           JSON values, JSON Pointers with the keyed form, and merge patches (not in the template's native/include/)
 native/include/
   swofty/game.hpp, swofty/game/*.hpp   the Game API: the engine's functions, structs and sites
 ```
