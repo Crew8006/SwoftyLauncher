@@ -2,11 +2,12 @@
 //! frame by frame in a hidden webview while the player is not driving, then writes a `.swseq` pack the core plays.
 //! How it works is in `docs/design/render.md`.
 //!
-//! The launcher side ([`service`], [`supervisor`]) runs in whichever process starts the game. The webview side
-//! ([`host`], feature `host`) runs in its own process: `swofty-launcher.exe render-host` on Windows and
+//! The service ([`service`], [`supervisor`]) runs in `swofty run`, the process that follows the game. The webview
+//! side is the `swofty-render-host` crate, in a process of its own: `swofty-launcher.exe render-host` on Windows and
 //! `swofty-ads render` on Linux, which the supervisor kills whenever the game's gate closes.
 
 pub mod cache;
+pub mod file;
 pub mod gate;
 pub mod hostlog;
 pub mod job;
@@ -18,9 +19,6 @@ pub mod route;
 pub mod service;
 pub mod state;
 pub mod supervisor;
-
-#[cfg(feature = "host")]
-pub mod host;
 
 use std::path::PathBuf;
 
@@ -86,6 +84,11 @@ impl Paths {
     /// The render process's stderr, replaced at each start.
     pub fn host_stderr(&self) -> PathBuf {
         self.render().join("host-stderr.log")
+    }
+
+    /// Held by the one service that renders for this data folder.
+    pub fn service_lock(&self) -> PathBuf {
+        self.render().join("service.lock")
     }
 }
 

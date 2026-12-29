@@ -25,6 +25,11 @@ pub const MAX_CRASHES: u32 = 3;
 pub const STATE_EVERY: Duration = Duration::from_millis(250);
 /// A fresh gate with no GPU memory number for this long while a job waits makes this session `unavailable`.
 pub const GPU_UNKNOWN_FOR: Duration = Duration::from_secs(30);
+/// How often the render process's memory and process count are read while it renders.
+pub const SAMPLE_EVERY: Duration = Duration::from_millis(250);
+/// Render processes in a row that end without sending anything before this session is `unavailable`: the host
+/// can't run on this PC, whatever the job.
+pub const MAX_SILENT_RUNS: u32 = 3;
 /// Events handled before the gate is checked again.
 const EVENTS_PER_PUMP: usize = 8;
 
@@ -43,8 +48,18 @@ pub trait Host {
     fn beat(&mut self) -> bool;
     /// Kills the process and everything it started, at once.
     fn kill(&mut self);
+    /// Reads the process's memory and size now; called every [`SAMPLE_EVERY`] while it renders.
+    fn sample(&mut self) {}
+    /// How many processes it and its children are, when known.
+    fn processes(&mut self) -> Option<u32> {
+        None
+    }
     /// The most memory the process and its children used, when known.
     fn peak_memory(&mut self) -> Option<u64> {
+        None
+    }
+    /// The end of what the process wrote to stderr, on one line.
+    fn stderr_tail(&mut self) -> Option<String> {
         None
     }
 }
@@ -70,6 +85,8 @@ type Key = (String, String);
 
 struct Entry {
     requested: SystemTime,
+    /// When the job became `done`.
+    finished: Option<SystemTime>,
     phase: Phase,
     job: Option<Job>,
     writer: Option<Writer>,
@@ -86,6 +103,7 @@ impl Entry {
     fn new(requested: SystemTime) -> Self {
         Self {
             requested,
+            finished: None,
             phase: Phase::Queued,
             job: None,
             writer: None,
@@ -123,6 +141,10 @@ struct Running {
     last_state: Instant,
     last_frame: Option<Instant>,
     frame_ms: Vec<u32>,
+    last_sample: Instant,
+    most_processes: Option<u32>,
+    /// Whether the process sent anything.
+    heard: bool,
 }
 
 /// What an event leads to, worked out while the job's entry is borrowed.
@@ -145,6 +167,8 @@ pub struct Supervisor {
     last_scan: Option<Instant>,
     unavailable: Option<String>,
     gpu_unknown: Option<Instant>,
+    /// Render processes in a row that ended without sending anything.
+    silent_runs: u32,
 }
 
 impl Supervisor {
@@ -167,6 +191,7 @@ impl Supervisor {
             last_scan: None,
             unavailable,
             gpu_unknown: None,
+            silent_runs: 0,
         }
     }
 
@@ -211,6 +236,13 @@ impl Supervisor {
             if now.duration_since(run.last_beat) >= BEAT_EVERY {
                 run.last_beat = now;
                 run.host.beat();
+            }
+            if now.duration_since(run.last_sample) >= SAMPLE_EVERY {
+                run.last_sample = now;
+                run.host.sample();
+                if let Some(n) = run.host.processes() {
+                    run.most_processes = Some(run.most_processes.map_or(n, |m| m.max(n)));
+                }
             }
             self.running = Some(run);
             return;
@@ -260,7 +292,7 @@ impl Supervisor {
                 },
                 Recv::Idle => break,
                 Recv::Gone => {
-                    self.crash(run, "the render process ended");
+                    self.gone(run);
                     return;
                 }
             }
@@ -302,10 +334,7 @@ impl Supervisor {
         }
         for f in found {
             let key = (f.addon.clone(), f.id.clone());
-            let asked_again = self
-                .jobs
-                .get(&key)
-                .map(|e| f.requested > e.requested && matches!(e.phase, Phase::Failed | Phase::Unavailable));
+            let asked_again = self.jobs.get(&key).map(|e| self.asked_again(&key, e, &f));
             match asked_again {
                 Some(true) => {
                     self.log.line(&format!("asked again {}/{}", key.0, key.1));
@@ -347,6 +376,7 @@ impl Supervisor {
         let pack_path = self.config.paths.pack(&key.0, &key.1);
         if pack_path.is_file() {
             e.phase = Phase::Done;
+            e.finished = Some(SystemTime::now());
             e.frames = pack::count(&pack_path).unwrap_or(0);
             e.written = e.frames;
             e.pack = Some((self.config.game_path)(&pack_path));
@@ -377,6 +407,22 @@ impl Supervisor {
             self.set_unavailable(&key, &why);
         } else {
             self.write_state(&key);
+        }
+    }
+
+    /// Whether a job seen before was asked for again and its answer no longer stands. A failed or unavailable job
+    /// whose file is newer is tried again. A done one is too when its file is newer than its finish and its pack
+    /// or its state file is gone: the add-on cancelled it (or the core saw the pack go) and asked again within one
+    /// scan, so the job file never went missing.
+    fn asked_again(&self, key: &Key, e: &Entry, f: &Found) -> bool {
+        match e.phase {
+            Phase::Failed | Phase::Unavailable => f.requested > e.requested,
+            Phase::Done => {
+                f.requested > e.finished.unwrap_or(e.requested)
+                    && (!self.config.paths.pack(&key.0, &key.1).is_file()
+                        || !self.config.paths.state_file(&key.0, &key.1).is_file())
+            }
+            Phase::Queued | Phase::Rendering => false,
         }
     }
 
@@ -433,6 +479,9 @@ impl Supervisor {
                     last_state: now,
                     last_frame: None,
                     frame_ms: Vec::new(),
+                    last_sample: now,
+                    most_processes: None,
+                    heard: false,
                 });
                 self.write_state(&key);
             }
@@ -447,6 +496,8 @@ impl Supervisor {
     fn on_event(&mut self, mut run: Running, event: FromHost, payload: Vec<u8>) -> Option<Running> {
         let now = self.now();
         run.last_event = now;
+        run.heard = true;
+        self.silent_runs = 0;
         let pack_path = self.config.paths.pack(&run.key.0, &run.key.1);
         let Some(e) = self.jobs.get_mut(&run.key) else {
             self.end_run(run, "stop: the job is gone");
@@ -552,13 +603,42 @@ impl Supervisor {
                 None
             }
             Next::Unavailable(why) => {
-                self.end_run(run, &format!("stop: {why}"));
-                self.unavailable = Some(why.clone());
-                self.log.line(&format!("unavailable: {why}"));
-                self.mark_unavailable(&why);
+                self.unavailable_run(run, &why);
                 None
             }
         }
+    }
+
+    /// The process ended by itself. One that never sent anything counts towards [`MAX_SILENT_RUNS`]; at that,
+    /// the session is `unavailable` as if the process had sent `unavailable` (the same [`Self::unavailable_run`]),
+    /// with the end of its stderr as the reason.
+    fn gone(&mut self, mut run: Running) {
+        if run.heard {
+            self.crash(run, "the render process ended");
+            return;
+        }
+        self.silent_runs += 1;
+        if self.silent_runs < MAX_SILENT_RUNS {
+            self.crash(run, "the render process ended without a word");
+            return;
+        }
+        let said = run
+            .host
+            .stderr_tail()
+            .unwrap_or_else(|| "nothing on stderr".into());
+        let why = format!(
+            "the render process ended {} times without a word: {said}",
+            self.silent_runs
+        );
+        self.unavailable_run(run, &why);
+    }
+
+    /// Ends the run, and every job in this session is `unavailable` with `why`.
+    fn unavailable_run(&mut self, run: Running, why: &str) {
+        self.end_run(run, &format!("stop: {why}"));
+        self.unavailable = Some(why.to_owned());
+        self.log.line(&format!("unavailable: {why}"));
+        self.mark_unavailable(why);
     }
 
     fn finish(&mut self, run: Running) {
@@ -574,6 +654,7 @@ impl Supervisor {
         match w.finish() {
             Ok(path) => {
                 e.phase = Phase::Done;
+                e.finished = Some(SystemTime::now());
                 e.pack = Some((self.config.game_path)(&path));
                 self.log.line(&format!(
                     "done {}/{} {} frames, {:.1} MB",
@@ -605,10 +686,12 @@ impl Supervisor {
         }
     }
 
-    /// Kills the process and logs the run: why it stopped, frames, time per frame, peak memory.
+    /// Kills the process, then logs the run: why it stopped, frames, time per frame, peak memory, and how many
+    /// processes it had at most and after the kill.
     fn end_run(&mut self, mut run: Running, why: &str) {
-        let peak = run.host.peak_memory();
         run.host.kill();
+        let peak = run.host.peak_memory();
+        let left = run.host.processes();
         let now = self.now();
         let written = self.jobs.get(&run.key).map_or(run.first, |e| e.written);
         let frames = written.saturating_sub(run.first);
@@ -627,6 +710,12 @@ impl Supervisor {
         }
         if let Some(peak) = peak {
             line.push_str(&format!(", peak {} MB", peak / 1_000_000));
+        }
+        if let Some(most) = run.most_processes {
+            line.push_str(&format!(", {most} processes at most"));
+        }
+        if let Some(left) = left {
+            line.push_str(&format!(", {left} left after the kill"));
         }
         self.log.line(&line);
     }
