@@ -343,7 +343,7 @@ static void paint(SwoftyPaint *p, void *)
     }
     // Another addon may take focus and close later. Take it back once nobody holds it.
     if (open && !u.in.focused &&
-        (u.in.x >= 0 || u.in.y >= 0 || u.in.pad_connected || u.in.joy_connected))
+        (u.in.x >= 0 || u.in.y >= 0 || u.in.pad_connected || u.in.joy_connected || u.in.any_pressed()))
         ov::focus(true);
     if (open) {
         ov::Rect safe = ov::safe_area(p);
