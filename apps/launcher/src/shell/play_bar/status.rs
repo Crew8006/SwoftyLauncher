@@ -6,7 +6,7 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
-use swofty_i18n::{tr, trf, trn};
+use swofty_i18n::{tr, trf};
 
 use crate::services::game::{self, Owner};
 use crate::ui::format::{ago, duration};
@@ -114,7 +114,6 @@ impl Shell {
         if let Some(row) = self.addon_update_status(state, status_row(), p, cx) {
             return row;
         }
-        let rebuild = !self.library.profile.is_vanilla() && !self.library.rebuild.is_empty();
         match state {
             PlayState::Running => row,
             PlayState::Elsewhere(owner) => {
@@ -292,10 +291,9 @@ impl Shell {
                                 ),
                         );
                 }
-                let saves_need_you = !rebuild
-                    && (self.saves_refused().is_some()
-                        || self.saves.visible_banner().and_then(|b| b.lost()).is_some()
-                        || self.saves_await_import());
+                let saves_need_you = self.saves_refused().is_some()
+                    || self.saves.visible_banner().and_then(|b| b.lost()).is_some()
+                    || self.saves_await_import();
                 let memory = self.low_memory_line();
                 if let Some(memory) = memory.as_ref().filter(|m| !m.quiet && !saves_need_you) {
                     return row
@@ -303,12 +301,8 @@ impl Shell {
                         .child(div().mt(px(6.)).child(dot(p.warning)))
                         .child(memory_lines(memory, p));
                 }
-                if rebuild {
-                    let changes = trn(
-                        self.library.rebuild.len(),
-                        "{count} changed setting",
-                        "{count} changed settings",
-                    );
+                if self.rebuild_due() && !saves_need_you && memory.is_none() {
+                    let changes = self.rebuild_changes();
                     let text = match self.prefs.use_profiles {
                         true => trf!(
                             "Ready · rebuilds {profile} for {changes} on launch",
