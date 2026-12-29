@@ -362,6 +362,7 @@ export default {
                     { text: "Career R&D", link: "/reference/std/career-rnd", icon: "file" },
                     { text: "Database", link: "/reference/std/db", icon: "file" },
                     { text: "Storage", link: "/reference/std/storage", icon: "file" },
+                    { text: "Record values", link: "/reference/std/record", icon: "file" },
                     { text: "Game assets", link: "/reference/std/game-assets", icon: "file" },
                     { text: "Career", link: "/reference/std/career", icon: "file" },
                     { text: "Popup", link: "/reference/std/popup", icon: "file" },

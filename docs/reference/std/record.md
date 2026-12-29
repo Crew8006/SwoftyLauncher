@@ -10,6 +10,8 @@ A **record** is a C++ struct whose fields are listed with `SWOFTY_RECORD`. Recor
 ```cpp [native/src/teams.hpp]
 #include <swofty/registry.hpp>
 
+using namespace swofty;
+
 namespace my_addon::teams {
 
 struct Driver;                         // forward-declared: Ref<> only needs the name
@@ -35,12 +37,12 @@ struct Constructor {
     json::Value extra;                  // fields from a newer minor this struct does not list
 };
 SWOFTY_RECORD(Constructor, name, country, team, aero, logo, seats)
+SWOFTY_RECORD_REGISTRY(Constructor, "teams.constructors")
 
 }
-SWOFTY_RECORD_REGISTRY(my_addon::teams::Constructor, "teams.constructors")
 ```
 
-- **Header:** `swofty/record.hpp`, namespace `swofty` (value types) and `swofty::detail` (macros expand here); the registry and `SWOFTY_REGISTER` are in `swofty/registry.hpp`
+- **Header:** `swofty/record.hpp`, namespace `swofty` (value types) and `swofty::detail` (macros expand here); the registry and `SWOFTY_REGISTER` are in `swofty/registry.hpp`. It is not in the addon template's `native/include/`; `swofty dev new <id> --registry` copies the SDK headers in
 - **Table:** none: header only, any thread
 - **Exceptions:** none of these types throw; converting to and from JSON reports failure through its return value
 - **Docs:** [The registry](/std/registry) has `Registry<T>`, layers, tags and the register file; [Layers](/std/layers), [Reading records](/std/reading) and [Inheritance](/std/inheritance) show how records are used
@@ -50,10 +52,10 @@ SWOFTY_RECORD_REGISTRY(my_addon::teams::Constructor, "teams.constructors")
 
 `SWOFTY_RECORD(Type, field, ...)` lists the record's fields, in the order data files, origins and the schema use. Put it at namespace scope, in the struct's namespace, after the struct.
 
-- A field listed in `SWOFTY_RECORD` is the name of a member of the struct (its C++ name is the JSON name; a C++ member named `class` is written as `class`).
+- A field listed in `SWOFTY_RECORD` is the name of a member of the struct (its C++ name is the JSON name, except that a member named `cls` is written as `class`).
 - Fields of the struct that are not listed are not part of the record's JSON form. `static constexpr Version version{...}`, when a struct has one, is the record's version and is not listed.
 - A `json::Value extra` member, when the struct has one, keeps every field the JSON has and the struct does not list. A record written by a newer minor therefore round-trips unchanged through an older addon.
-- `SWOFTY_RECORD_REGISTRY(Type, "name")` names the registry the record belongs to. It is used for cross-references and `events::Context::record<T>()`, and it works on a forward-declared type.
+- `SWOFTY_RECORD_REGISTRY(Type, "name")` names the registry the record belongs to; put it in the type's namespace. It is used for cross-references and `events::Context::record<T>()`, and it works on a forward-declared type.
 
 ## to_json and from_json
 
@@ -64,7 +66,7 @@ bool ok = swofty::from_json(R"({"name":"Arrows","country":"italy"})", back);   /
 ```
 
 - `to_json(value)` writes the record, its `Keyed` lists and its `extra` members as compact JSON.
-- `from_json(text, value)` reads a record from JSON text. A field the JSON lacks keeps the value the struct already had. A field of the wrong JSON kind makes it return `false`; the fields before the bad one are already written. Unknown fields are ignored unless the struct has `extra`, which takes them.
+- `from_json(text, value)` reads a record from JSON text. A field the JSON lacks keeps the value the struct already had. A field of the wrong JSON kind makes it return `false`; the other fields are still read into the struct, before and after the bad one. Unknown fields are ignored unless the struct has `extra`, which takes them.
 - `to_json` and `from_json` are in namespace `swofty`, for any type with `SWOFTY_RECORD`.
 
 ## Field types and their JSON form
@@ -90,8 +92,8 @@ bool ok = swofty::from_json(R"({"name":"Arrows","country":"italy"})", back);   /
 - **`Path`**: `Path::file(path)` is a string, `Path::stock(game_path)` is `{"stock":"..."}`, `Path::archive(json)` is raw JSON text and an empty `Path` is `null`. `Path::kind()` is one of `none`, `file`, `stock`, `archive`; `file(path)` and `stock(path)` are short names for the two factories.
 - **`Curve`**: a list of `[x, y]` float points (`points`). `Curve::flat(from, to, value)` makes a flat two-point curve; `scale_y(f)` and `add_y(f)` change the points and return the curve. Written as `[[x, y], ...]`.
 - **`StatId`**: a stat id (`int64_t`) or `StatId::automatic` (`value` of -1). Written as `"auto"` when automatic and as a number otherwise; read from `"auto"`, `null` or a number of 0 or more.
-- **`Ref<T>`**: the id of another record (`Ref<T>("my_addon/arrows")`, `""` or `null` when empty). `optional()` adds a trailing `?` (the reference may be absent) and `or_else(other)` adds an alternative after `|`; both return a new `Ref` and leave this one alone. `resolved()` reports whether the id resolves in its registry. Written as its id string or `null`.
-- **`LooseRef<T>`**: a name for a record of `T` that the schema does not resolve: a record id, a bare key or a stock route. A `Ref<T>` converts to it. Written as its string or `null`. Whatever it names is reported where it is used, not when the record is written.
+- **`Ref<T>`**: the id of another record (`Ref<T>("my_addon/arrows")`, `""` or `null` when empty). `optional()` adds a trailing `?` (the reference may be absent) and `or_else(other)` adds an alternative after `|`; both return a new `Ref` and leave this one alone. `resolved()` reports whether the id resolves in its registry (needs `swofty/registry.hpp`). Written as its id string or `null`.
+- **`LooseRef<T>`**: a name for a record of `T` that the schema does not resolve: a record id, a bare key or a stock route. A `Ref<T>` converts to it. Written as its string or `null`. A name that matches nothing is reported where it is used, not when the record is written.
 - **`Version`**: `{major, minor}`, both `uint32_t` (default `{1, 0}`).
 - **`Errors`**: a list of `(path, message)` pairs a validation or handler fills. `add(path, message)`, `empty()` and `all()`.
 - **`Token`**: a move-only handle for a subscription (`watch`). It releases its id when it is destroyed or reset; `id()` and `operator bool` read it.
@@ -133,6 +135,7 @@ for (const Stint &e : s.stints) { }                     // rounds in list order
 ```cpp
 enum class Surface { dry, wet, damp };
 SWOFTY_ENUM(Surface, dry, wet, damp)
+struct Grip { Surface surface = Surface::dry; float level = 1.0f; };
 SWOFTY_RECORD(Grip, surface, level)
 ```
 

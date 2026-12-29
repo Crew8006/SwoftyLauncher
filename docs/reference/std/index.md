@@ -177,6 +177,7 @@ packages/sdk/include/
   swofty/systems/race_control.hpp  flag, safety car, red flag, sector and result status events
   swofty/db.hpp             game-database reads
   swofty/storage.hpp        addon storage
+  swofty/record.hpp         record structs, their value types and JSON form (not in the template's native/include/)
   swofty/game_assets.hpp    the game's resources, textures and UI image catalogues
   swofty/career.hpp         flow states, the running career, its components, the game bus and career-mode blocks
   swofty/popup.hpp          the game's message popup with your text
