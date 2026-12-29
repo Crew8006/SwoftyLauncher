@@ -120,7 +120,7 @@ typedef struct SwoftyCarState {
     float tyre_wear[4];                   // per wheel, percent
     float brake_temp[4];                  // per wheel, degrees Celsius
     float fuel;                           // kg
-    float fuel_laps;                      // laps of fuel left
+    float fuel_laps;                      // the MFD's fuel delta: laps of fuel to spare at the finish, negative when short
     int32_t position;                     // 1-based
     uint32_t lap;
     uint32_t sector;
