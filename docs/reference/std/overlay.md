@@ -322,7 +322,7 @@ Navigation draws a ring around the current widget and hides it when the mouse mo
 
 `Theme::toast_at` places toasts: `ToastAt::left_middle` (the default, on the left edge of the safe area under the game's standings tower), `ToastAt::top_center` or `ToastAt::top_right` (over the game's timing box).
 
-A typical addon opens its panel and takes focus on a hotkey:
+A typical addon opens its panel and takes focus on a hotkey. It also takes focus back if another addon takes it and then closes:
 
 ```cpp [native/src/my_plugin.cpp]
 #include <swofty/overlay_ui.hpp>
@@ -341,6 +341,10 @@ static void paint(SwoftyPaint *p, void *)
         open = !open;
         ov::focus(open);
     }
+    // Another addon may take focus and close later. Take it back once nobody holds it.
+    if (open && !u.in.focused &&
+        (u.in.x >= 0 || u.in.y >= 0 || u.in.pad_connected || u.in.joy_connected))
+        ov::focus(true);
     if (open) {
         ov::Rect safe = ov::safe_area(p);
         ov::Rect c = ui::panel(u, {safe.x, safe.y, u.u(420), u.u(220)}, "My addon");
