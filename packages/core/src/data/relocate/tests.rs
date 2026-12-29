@@ -852,6 +852,73 @@ mod windows {
         assert!(!journal_left(&default));
     }
 
+    /// A program that works in the addons folder of `data` until it is stopped, as an addon's helper does.
+    fn working_in(data: &Path) -> std::process::Child {
+        let mut program = std::process::Command::new("ping")
+            .args(["-n", "60", "127.0.0.1"])
+            .current_dir(data.join("addons"))
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        // It works there once it says something, which takes a while on a busy computer.
+        let said = program.stdout.as_mut().unwrap();
+        std::io::Read::read_exact(said, &mut [0]).unwrap();
+        program
+    }
+
+    /// Waits until the move of `default` begins its step `what`.
+    fn until_step(default: &Path, what: &str) {
+        let log = default.with_file_name(trail::FILE);
+        let began = std::time::Instant::now();
+        while !std::fs::read_to_string(&log).is_ok_and(|said| said.contains(what)) {
+            assert!(began.elapsed() < Duration::from_secs(60), "never began {what}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn recover_waits_for_a_program_that_still_uses_the_old_folder() {
+        let (default, to, _) = copied_move("in-use-for-a-moment");
+        let mut program = working_in(&default);
+        let late = default.join("state/session.json");
+        let moving = default.clone();
+        let stop = std::thread::spawn(move || {
+            until_step(&moving, "setting the old folder aside");
+            write(&late, "written while the start waited");
+            program.kill().unwrap();
+            program.wait().unwrap();
+        });
+        // One try, so it is this wait that gets it there.
+        recover_trying(&default, &OTHER_DRIVE, 1).unwrap().unwrap();
+        stop.join().unwrap();
+        assert_eq!(link::target(&default), Some(to.clone()));
+        assert_eq!(
+            read(&to.join("state/session.json")),
+            "written while the start waited"
+        );
+        assert!(!journal_left(&default));
+    }
+
+    #[test]
+    fn a_program_that_keeps_using_the_old_folder_is_named_and_nothing_moves() {
+        let (default, to, old) = copied_move("in-use-for-good");
+        let mut program = working_in(&default);
+        let open = std::fs::File::open(default.join("state/session.json")).unwrap();
+        let e = recover(&default, &OTHER_DRIVE).unwrap().unwrap_err();
+        program.kill().unwrap();
+        program.wait().unwrap();
+        drop(open);
+        let Error::InUse { programs, .. } = &e else {
+            panic!("{e}");
+        };
+        // This process has a file open too, but isn't one to close.
+        assert_eq!(programs.len(), 1, "{programs:?}");
+        assert!(programs[0].eq_ignore_ascii_case("ping.exe"), "{programs:?}");
+        assert!(e.to_string().contains("Close them"), "{e}");
+        whole(&default);
+        assert!(!old.exists() && !to.exists() && !journal_left(&default));
+    }
+
     #[test]
     fn a_junction_to_a_second_place_is_retargeted_by_a_copy_and_recover() {
         let dir = temp("junction-copy");
@@ -871,6 +938,7 @@ mod windows {
 mod adopt;
 mod find;
 mod install;
+mod stray;
 
 #[test]
 fn the_real_folder_is_where_the_default_path_links() {
