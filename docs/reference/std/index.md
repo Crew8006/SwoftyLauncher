@@ -189,9 +189,9 @@ packages/sdk/include/
   swofty/characters.hpp     per-career character refs, voices and strings
   swofty/career_wizard.hpp  per-career new-career wizard control
   swofty/era.hpp            boxes in the Addons row of the Grand Prix / Time Trial era picker
-  swofty/registry.hpp       data registries shared between addons
-  swofty/hooks.hpp          hook points: one ordered chain per game function
-  swofty/services.hpp       services addons publish for each other
+  swofty/registry.hpp       data registries shared between addons (not in the template's native/include/)
+  swofty/hooks.hpp          hook points: one ordered chain per game function (not in the template's native/include/)
+  swofty/services.hpp       services addons publish for each other (not in the template's native/include/)
   swofty/hud.hpp            toasts in the race HUD's own notification
   swofty/hud_slot.hpp       the placement of the addon's own HUD editor entry
   swofty/view.hpp           the game's pause reason mask: paused(), pause_reasons()
