@@ -35,11 +35,7 @@ pub fn adopt(
     if !found.is_absolute() {
         return Err(Error::NotAbsolute);
     }
-    if super::journal_pending(&loc.default) {
-        return Err(Error::Io(
-            "A move of your addons and saves is not finished. Restart Swofty Launcher to finish it.".into(),
-        ));
-    }
+    super::refuse_while_pending(&loc.default)?;
     if super::find::looks_like_data(found, bundled).is_none() {
         return Err(Error::NoAddons(found.to_path_buf()));
     }
@@ -75,6 +71,8 @@ pub fn adopt(
         to_existed: false,
         kind: if moves_out { Kind::Relocate } else { Kind::Adopt },
         rename: false,
+        synced: true,
+        unfinished: false,
     }
     .save()?;
     history::record(&loc.default, &current, "before using a found folder");
@@ -164,11 +162,22 @@ fn point(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
 }
 
 fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
+    // Once a copy has started, no failure may drop the record: the default folder can be partly filled.
+    resume(j, ops).map_err(|e| match e {
+        e if !j.unfinished || matches!(e, Error::Unfinished { .. }) => e,
+        e => unfinished(j, e.to_string()),
+    })
+}
+
+fn resume(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
     if !exists(&j.to) {
-        return match spot(&j.default) {
-            Spot::Folder => Ok(done(j)),
-            _ => Err(Error::Io(format!("{} is missing.", j.to.display()))),
-        };
+        // Only a rename takes the old folder away with the move still recorded and nothing marked. An older launcher
+        // marked nothing, so its record can't tell that from a drive unplugged in the middle of a copy.
+        if j.synced && !j.unfinished && exists(&j.aside) && matches!(spot(&j.default), Spot::Folder) {
+            return Ok(done(j));
+        }
+        restore(j, ops);
+        return Err(unfinished(j, format!("{} can't be reached", j.to.display())));
     }
     let folder = matches!(spot(&j.default), Spot::Folder);
     // With no folder set aside, one that holds copied files is the copy, not the folder to set aside.
@@ -199,8 +208,19 @@ fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
         // Nothing is ever removed from a default folder that was there, nor is a different file in it replaced: a
         // launcher before this one deleted `to` with the move still recorded, so `to` can be what is left of a folder
         // whose only whole copy is the default one, and that may have been used since.
+        let mark = Journal {
+            unfinished: true,
+            ..j.clone()
+        };
+        // On disk before the first byte, so a launcher that dies in the copy leaves it said.
+        if !j.unfinished
+            && let Err(e) = mark.save()
+        {
+            restore(j, ops);
+            return Err(unfinished(j, e.to_string()));
+        }
         let never = AtomicBool::new(false);
-        let copied = copy::fill(&j.to, &j.default, &never)
+        let copied = copy::fill(&j.to, &j.default, !j.synced, &never, &mut |_, _| (ops.wrote)())
             .map_err(|e| match e {
                 copy::Stop::Cancelled => Error::Io("The move was cancelled.".into()),
                 copy::Stop::Io(e) => Error::Io(format!(
@@ -219,28 +239,45 @@ fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
         match copied {
             // The move is over before anything is deleted, so a start cut short from here leaves only a leftover.
             Ok(()) => {
+                history::record(&j.default, &j.to, history::OLD_COPY);
                 if !j.commit() || (ops.remove)(&j.to).is_err() {
                     left = Some(j.to.clone());
+                } else {
+                    history::forget(&j.default, &j.to);
                 }
             }
             Err(e) if made => {
-                copy::remove(&j.default).ok();
+                if copy::remove(&j.default).is_err() && exists(&j.default) {
+                    return Err(unfinished(j, e.to_string()));
+                }
                 restore(j, ops);
-                return Err(e);
+                return Err(Error::Stopped(e.to_string()));
             }
             // The folder in use differs from what is in `to`: both stay.
             Err(Error::Mismatch { .. }) => {
                 left = Some(j.to.clone());
                 differs = true;
             }
-            Err(e) => return Err(e),
+            // The default folder is partly filled and in use by now, so the move stays recorded for the next start.
+            Err(e) => return Err(unfinished(j, e.to_string())),
         }
+    }
+    if let Some(left) = &left {
+        history::record(&j.default, left, history::OLD_COPY);
     }
     let mut finished = done(j);
     finished.to = j.default.clone();
     finished.leftover = left;
     finished.differs = differs;
     Ok(finished)
+}
+
+fn unfinished(j: &Journal, reason: String) -> Error {
+    Error::Unfinished {
+        from: j.to.clone(),
+        to: j.default.clone(),
+        reason,
+    }
 }
 
 fn done(j: &Journal) -> Recovered {

@@ -111,6 +111,15 @@ pub enum Error {
     },
     #[error("{0}")]
     Io(String),
+    /// Like [`Error::Io`], but trying again would not help.
+    #[error("{0}")]
+    Stopped(String),
+    #[error("{reason}. Nothing was deleted from {}, and some of your addons and saves may still be only there. Fix that and restart Swofty Launcher to finish copying them to {}.", .from.display(), .to.display())]
+    Unfinished {
+        from: PathBuf,
+        to: PathBuf,
+        reason: String,
+    },
 }
 
 fn what_to_close(programs: &[String]) -> String {
@@ -169,6 +178,8 @@ pub struct Ops {
     pub same_volume: fn(&Path, &Path) -> bool,
     pub link: fn(&Path, &Path) -> std::io::Result<()>,
     pub remove: fn(&Path) -> std::io::Result<()>,
+    /// Called as a resumed move writes.
+    pub wrote: fn(),
 }
 
 impl Ops {
@@ -179,6 +190,7 @@ impl Ops {
             same_volume: |a, b| matches!((disk::volume(a), disk::volume(b)), (Some(a), Some(b)) if a == b),
             link: link::create,
             remove: copy::remove,
+            wrote: || {},
         }
     }
 }
@@ -243,6 +255,12 @@ struct Journal {
     /// is at the old place after it is never taken for the data folder.
     #[serde(default)]
     rename: bool,
+    /// Written by a launcher that has every copied file on disk before stamping it.
+    #[serde(default)]
+    synced: bool,
+    /// The default folder was left partly filled, so it is not all there is to have without `to`.
+    #[serde(default)]
+    unfinished: bool,
 }
 
 impl Journal {
@@ -275,6 +293,16 @@ impl Journal {
 /// Whether a move that was started has not finished at `default`.
 pub fn journal_pending(default: &Path) -> bool {
     Journal::path(default).exists()
+}
+
+/// A new move would overwrite the record of one that is not finished.
+fn refuse_while_pending(default: &Path) -> Result<(), Error> {
+    if journal_pending(default) {
+        return Err(Error::Io(
+            "A move of your addons and saves is not finished. Restart Swofty Launcher to finish it.".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn resolved(path: &Path) -> PathBuf {
@@ -362,6 +390,7 @@ pub fn plan(loc: &Location, to: &Path, ops: &Ops) -> Result<Plan, Error> {
     if let Some(env) = &loc.env {
         return Err(Error::EnvSet(env.clone()));
     }
+    refuse_while_pending(&loc.default)?;
     if !to.is_absolute() {
         return Err(Error::NotAbsolute);
     }
@@ -474,6 +503,7 @@ pub fn move_data(
     progress: &dyn Progress,
     cancel: &AtomicBool,
 ) -> Result<Moved, Error> {
+    refuse_while_pending(&plan.default)?;
     let mut journal = Journal {
         from: plan.from.clone(),
         to: plan.to.clone(),
@@ -483,6 +513,8 @@ pub fn move_data(
         to_existed: plan.to_existed,
         kind: Kind::Move,
         rename: plan.same_volume,
+        synced: true,
+        unfinished: false,
     };
     journal.save()?;
     history::record(&plan.default, &plan.from, "moved the data folder");
@@ -751,10 +783,15 @@ fn bring_changes(j: &Journal, source: &Path) -> Result<bool, Error> {
 
 fn check_copy(j: &Journal, source: &Path) -> Result<(), Error> {
     trail::timed(&j.default, "checking the copy", || {
-        copy::verify(source, &j.to).map_err(|reason| Error::Mismatch {
+        let mismatch = |reason| Error::Mismatch {
             from: source.to_path_buf(),
             reason,
-        })
+        };
+        if j.synced {
+            copy::verify(source, &j.to).map_err(mismatch)
+        } else {
+            copy::verify_fully(source, &j.to).map_err(|reason| Error::Stopped(mismatch(reason).to_string()))
+        }
     })
 }
 
@@ -998,6 +1035,10 @@ fn recover_trying(default: &Path, ops: &Ops, tries: u32) -> Option<Result<Recove
             );
             Ok(done)
         }
+        Err(e @ Error::Unfinished { .. }) => {
+            trail::note(default, &format!("data move: not finished yet: {e}"));
+            Err(e)
+        }
         Err(e) => {
             trail::note(
                 default,
@@ -1007,6 +1048,24 @@ fn recover_trying(default: &Path, ops: &Ops, tries: u32) -> Option<Result<Recove
             Err(e)
         }
     })
+}
+
+/// Drops the record of a move that can't finish. Both folders stay as they are; the old one stays one the finder
+/// can offer.
+pub fn give_up(default: &Path) -> Result<(), Error> {
+    let text = std::fs::read_to_string(Journal::path(default))
+        .map_err(|e| Error::io("Could not read the record of the move", e))?;
+    let journal: Journal =
+        serde_json::from_str(&text).map_err(|e| Error::io("Could not read the record of the move", e))?;
+    history::record(default, &journal.to, "kept when a move was given up");
+    if !journal.commit() {
+        return Err(Error::Io("Could not remove the record of the move.".into()));
+    }
+    trail::note(
+        default,
+        &format!("data move: given up, {} stays", journal.to.display()),
+    );
+    Ok(())
 }
 
 /// What the startup recovery reported, for the shell to show once.
