@@ -291,7 +291,7 @@ A controller's buttons are numbered as DirectInput numbers them, which can diffe
 
 ## Videos (v8)
 
-A core whose `SwoftyCoreOverlayVersion` returns 8 or more plays videos rendered ahead into a `.swseq` pack: 1920x1080 baseline JPEG frames at 50 fps, up to 1500 frames and 600 MiB. `v8()` returns `true` there. Sequences are off unless the game starts with `SWOFTY_OVERLAY_SEQUENCES=1`; until then every call returns `unavailable`. The launcher has no switch for it yet: put `"launch": {"env": {"SWOFTY_OVERLAY_SEQUENCES": "1"}}` in the launcher's `config.json`.
+A core whose `SwoftyCoreOverlayVersion` returns 8 or more plays videos rendered ahead into a `.swseq` pack: 1920x1080 baseline JPEG frames at 50 fps, up to 1500 frames and 600 MiB. `v8()` returns `true` there. Sequences are always on; every call returns `unavailable` only when `SWOFTY_OVERLAY_KILL=sequences` switches them off. The log says `[overlay] api: <addon> open_sequence <id> (<file>) -> ok` or why it was refused, and `[overlay] sequence <id> closed: its addon paints no more` when an addon left one open.
 
 ```cpp
 // outside paint, like load_image
@@ -317,13 +317,11 @@ void paint_intro(ov::Paint *p, void *)
 | `sequence_state(id, out)` | fills a `SwoftySequenceState`: `state` (`SWOFTY_SEQUENCE_LOADING`, `READY`, `PLAYING`, `ENDED` or `FAILED`), `frame`, `frames`, `fps_num`, `fps_den`, `dropped` and `bad` |
 | `close_sequence(id)` | frees it; a sequence also closes when your addon has no paint callback left |
 
-`image()` and its kin draw the sequence's current frame. A sequence draws nothing before its first frame is decoded, and only while the game shows a menu, a cutscene, a replay or a pause, and has for a quarter of a second; never over driving. Frames decode on a thread of their own, never on the game's frame. A frame not decoded by the time it is due is skipped and counted in `dropped`, and the frame before it stays up, so the video ends on time on a slow PC. `dropped` also counts the frames that fall between two of the game's frames when it draws fewer than 50 a second: 2 in 5 at 30 fps. A frame that fails its checks is skipped and counted in `bad`. If the file goes or is cut short while playing, the sequence fails and draws nothing.
+`image()` and its kin draw the sequence's current frame. A sequence draws nothing before its first frame is decoded, and only while the game shows a menu, a cutscene or a replay, and has for a quarter of a second; never over driving, never in photo mode, and not on a session's pause menu, because in an online session or a room the car drives on under it and the core can't tell those from offline ones. Frames decode on a thread of their own, never on the game's frame. A frame not decoded by the time it is due is skipped and counted in `dropped`, and the frame before it stays up, so the video ends on time on a slow PC. `dropped` also counts the frames that fall between two of the game's frames when it draws fewer than 50 a second: 2 in 5 at 30 fps. A frame that fails its checks is skipped and counted in `bad`. If the file goes or is cut short while playing, the sequence fails and draws nothing.
 
 ```text [swofty/loader.log]
 [overlay] api: author.my-addon open_sequence intro (videos/intro.swseq) -> ok
 ```
-
-`SWOFTY_OVERLAY_KILL=sequences` turns them off even when the switch is on.
 
 ## Toolkit
 
