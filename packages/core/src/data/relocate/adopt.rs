@@ -170,9 +170,14 @@ fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
             _ => Err(Error::Io(format!("{} is missing.", j.to.display()))),
         };
     }
-    let started = j.linked && matches!(spot(&j.default), Spot::Folder)
-        || !j.linked && exists(&j.aside) && matches!(spot(&j.default), Spot::Folder);
-    if !started {
+    let folder = matches!(spot(&j.default), Spot::Folder);
+    // With no folder set aside, one that holds copied files is the copy, not the folder to set aside.
+    let (copied, used) = if folder && !j.linked && !exists(&j.aside) {
+        copy::traces(&j.to, &j.default)
+    } else {
+        (false, false)
+    };
+    if !(folder && (j.linked || exists(&j.aside) || copied)) {
         clear_default(j)?;
     }
     if let Some(parent) = j.default.parent() {
@@ -183,9 +188,19 @@ fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
     } else {
         (ops.rename)(&j.to, &j.default).ok()
     };
-    if moved.is_none() {
+    let mut left = None;
+    let mut differs = false;
+    if used {
+        // Filling it could bring back what the player removed since, so both stay as they are.
+        left = Some(j.to.clone());
+        differs = true;
+    } else if moved.is_none() {
+        let made = !exists(&j.default);
+        // Nothing is ever removed from a default folder that was there, nor is a different file in it replaced: a
+        // launcher before this one deleted `to` with the move still recorded, so `to` can be what is left of a folder
+        // whose only whole copy is the default one, and that may have been used since.
         let never = AtomicBool::new(false);
-        let copied = copy::sync(&j.to, &j.default, &never, &mut |_, _| {})
+        let copied = copy::fill(&j.to, &j.default, &never)
             .map_err(|e| match e {
                 copy::Stop::Cancelled => Error::Io("The move was cancelled.".into()),
                 copy::Stop::Io(e) => Error::Io(format!(
@@ -194,24 +209,37 @@ fn relocate(j: &Journal, ops: &Ops) -> Result<Recovered, Error> {
                     j.default.display()
                 )),
             })
-            .and_then(|()| {
-                copy::verify(&j.to, &j.default).map_err(|reason| Error::Mismatch {
+            .and_then(|kept| match copy::covers(&j.to, &j.default) {
+                Ok(()) if !kept => Ok(()),
+                checked => Err(Error::Mismatch {
                     from: j.to.clone(),
-                    reason,
-                })
+                    reason: checked.err().unwrap_or_else(|| "files differ".into()),
+                }),
             });
-        if let Err(e) = copied {
-            copy::remove(&j.default).ok();
-            restore(j, ops);
-            return Err(e);
+        match copied {
+            // The move is over before anything is deleted, so a start cut short from here leaves only a leftover.
+            Ok(()) => {
+                if !j.commit() || (ops.remove)(&j.to).is_err() {
+                    left = Some(j.to.clone());
+                }
+            }
+            Err(e) if made => {
+                copy::remove(&j.default).ok();
+                restore(j, ops);
+                return Err(e);
+            }
+            // The folder in use differs from what is in `to`: both stay.
+            Err(Error::Mismatch { .. }) => {
+                left = Some(j.to.clone());
+                differs = true;
+            }
+            Err(e) => return Err(e),
         }
     }
-    let left = exists(&j.to)
-        .then(|| copy::remove(&j.to).err().map(|_| j.to.clone()))
-        .flatten();
     let mut finished = done(j);
     finished.to = j.default.clone();
     finished.leftover = left;
+    finished.differs = differs;
     Ok(finished)
 }
 
@@ -220,6 +248,7 @@ fn done(j: &Journal) -> Recovered {
     Recovered {
         to: j.to.clone(),
         leftover: None,
+        differs: false,
         adopted: true,
     }
 }

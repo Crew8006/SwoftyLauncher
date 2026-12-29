@@ -235,3 +235,261 @@ fn a_failed_link_never_removes_the_found_folder() {
     recover_trying(&default, &failing, 2).unwrap().unwrap_err();
     data_found_intact(&found);
 }
+
+const MOVED: [(&str, &str); 4] = [
+    (
+        "addons/mine.progressive/swofty.json",
+        "{\"id\":\"mine.progressive\"}",
+    ),
+    ("profiles/default.json", "{}"),
+    ("config.json", "{}"),
+    ("saves/career/one.bin", "a career"),
+];
+
+fn all_moved(at: &Path) {
+    for (rel, text) in MOVED {
+        assert_eq!(read(&at.join(rel)), text, "{rel}");
+    }
+}
+
+/// The time of the files in a found folder, which a copy keeps.
+fn long_ago() -> std::time::SystemTime {
+    std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)
+}
+
+fn stamp(at: &Path) {
+    std::fs::File::options()
+        .write(true)
+        .open(at)
+        .unwrap()
+        .set_modified(long_ago())
+        .unwrap();
+}
+
+fn fill_with_moved(at: &Path) {
+    for (rel, text) in MOVED {
+        write(&at.join(rel), text);
+        stamp(&at.join(rel));
+    }
+}
+
+fn half_delete(at: &Path) -> std::io::Result<()> {
+    std::fs::remove_dir_all(at.join("addons"))?;
+    std::fs::remove_file(at.join("config.json"))
+}
+
+fn dies_while_deleting(at: &Path) -> std::io::Result<()> {
+    half_delete(at)?;
+    panic!("power cut");
+}
+
+/// A found folder inside the install folder, and where it moves out to.
+fn moving_out(name: &str, fresh: bool) -> (PathBuf, PathBuf, PathBuf, Location) {
+    let dir = temp(name);
+    let default = dir.join("Local/Swofty");
+    let install = dir.join("D/Launcher");
+    let found = install.join("Swofty");
+    fill_with_moved(&found);
+    std::fs::create_dir_all(dir.join("Local")).unwrap();
+    if fresh {
+        write(&default.join("config.json"), "{\"fresh\":true}");
+    }
+    let mut l = loc(&default);
+    l.install = Some(install);
+    (dir, default, found, l)
+}
+
+#[test]
+fn a_cut_while_the_found_folder_is_deleted_loses_nothing() {
+    for fresh in [false, true] {
+        let (_dir, default, found, l) = moving_out("relocate-cut-delete", fresh);
+        adopt(&l, &found, &[], BUNDLED).unwrap();
+        let ops = Ops {
+            remove: dies_while_deleting,
+            ..OTHER_DRIVE
+        };
+        std::panic::catch_unwind(|| recover(&default, &ops)).unwrap_err();
+        assert!(!journal_left(&default), "{fresh}");
+        assert!(recover(&default, &OTHER_DRIVE).is_none(), "{fresh}");
+        finish_delete(&default);
+        all_moved(&default);
+    }
+}
+
+/// What a launcher before this one left when it was cut short while deleting the found folder.
+fn journal_of_an_older_launcher(default: &Path, found: &Path, aside: &Path, linked: bool) {
+    Journal {
+        from: default.to_path_buf(),
+        to: found.to_path_buf(),
+        default: default.to_path_buf(),
+        linked,
+        aside: aside.to_path_buf(),
+        to_existed: false,
+        kind: Kind::Relocate,
+        rename: false,
+    }
+    .save()
+    .unwrap();
+}
+
+#[test]
+fn a_half_deleted_found_folder_left_by_an_older_launcher_takes_nothing_with_it() {
+    for (fresh, linked) in [(false, false), (true, false), (false, true)] {
+        let (dir, default, found, _) = moving_out("relocate-old-half", false);
+        let aside = dir.join("Local/Swofty.fresh-old");
+        if fresh {
+            write(&aside.join("config.json"), "{\"fresh\":true}");
+        }
+        fill_with_moved(&default);
+        half_delete(&found).unwrap();
+        journal_of_an_older_launcher(&default, &found, &aside, linked);
+        recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+        all_moved(&default);
+        assert!(!journal_left(&default) && !found.exists(), "{fresh} {linked}");
+        assert_eq!(aside.exists(), fresh, "{fresh} {linked}");
+    }
+}
+
+#[test]
+fn a_half_made_copy_is_still_finished() {
+    for fresh in [false, true] {
+        let (dir, default, found, _) = moving_out("relocate-half-copy", false);
+        let aside = dir.join("Local/Swofty.fresh-old");
+        if fresh {
+            write(&aside.join("config.json"), "{\"fresh\":true}");
+        }
+        write(&default.join("profiles/default.json"), "{}");
+        write(&default.join("saves/career/one.bin"), "a ca");
+        journal_of_an_older_launcher(&default, &found, &aside, false);
+        recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+        all_moved(&default);
+        assert!(!found.exists(), "{fresh}");
+    }
+}
+
+#[test]
+fn a_move_out_that_fails_part_way_keeps_both_folders() {
+    let (dir, default, found, _) = moving_out("relocate-fails", false);
+    let aside = dir.join("Local/Swofty.fresh-old");
+    write(&aside.join("config.json"), "{}");
+    write(&default.join("only-here.json"), "{}");
+    write(
+        &default.join("saves"),
+        "a file where the found folder has a folder",
+    );
+    journal_of_an_older_launcher(&default, &found, &aside, false);
+    recover_trying(&default, &OTHER_DRIVE, 2).unwrap().unwrap_err();
+    assert!(default.join("only-here.json").is_file());
+    all_moved(&found);
+}
+
+#[test]
+fn a_cut_while_the_old_folder_of_a_move_is_deleted_loses_nothing() {
+    let dir = temp("move-cut-delete");
+    let (default, to) = (dir.join("Swofty"), dir.join("D/Data"));
+    fill_with_moved(&default);
+    let p = plan(&loc(&default), &to, &OTHER_DRIVE).unwrap();
+    move_data(&p, &OTHER_DRIVE, &Quiet, &no_cancel()).unwrap();
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    half_delete(&dir.join("Swofty.old")).unwrap();
+    assert!(recover(&default, &OTHER_DRIVE).is_none());
+    assert_eq!(finish_delete(&default), Some(None));
+    all_moved(&default);
+    all_moved(&to);
+}
+
+#[test]
+fn the_old_folder_is_not_deleted_while_the_move_is_still_recorded() {
+    let (default, to, old) = copied_move("delete-while-recorded");
+    let journal = read(&Journal::path(&default));
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    write(&Journal::path(&default), &journal);
+    assert_eq!(finish_delete(&default), None);
+    assert!(old.exists());
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists());
+    whole(&to);
+}
+
+#[test]
+fn a_file_changed_since_the_cut_is_never_replaced_by_the_older_one() {
+    for (fresh, linked) in [(false, false), (true, false), (false, true)] {
+        let (dir, default, found, _) = moving_out("relocate-old-used", false);
+        let aside = dir.join("Local/Swofty.fresh-old");
+        if fresh {
+            write(&aside.join("config.json"), "{\"fresh\":true}");
+        }
+        fill_with_moved(&default);
+        write(&default.join("profiles/default.json"), "{\"edited\":true}");
+        write(&default.join("saves/career/one.bin"), "a newer career");
+        half_delete(&found).unwrap();
+        journal_of_an_older_launcher(&default, &found, &aside, linked);
+        let done = recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+        assert_eq!(done.leftover, Some(found.clone()), "{fresh} {linked}");
+        assert!(done.differs, "{fresh} {linked}");
+        assert_eq!(read(&default.join("profiles/default.json")), "{\"edited\":true}");
+        assert_eq!(read(&default.join("saves/career/one.bin")), "a newer career");
+        assert!(default.join("addons/mine.progressive/swofty.json").is_file());
+        assert_eq!(read(&found.join("saves/career/one.bin")), "a career");
+        assert!(!journal_left(&default), "{fresh} {linked}");
+    }
+}
+
+#[test]
+fn a_copy_cut_in_the_middle_of_a_file_is_copied_again() {
+    let whole = "a career";
+    for cut in ["a ca", "a ca\0\0\0\0", "\0\0\0\0\0\0\0\0", "a ca\0\0", ""] {
+        for stamped in [false, true] {
+            let (dir, default, found, _) = moving_out("relocate-zero-tail", false);
+            let aside = dir.join("Local/Swofty.fresh-old");
+            write(&aside.join("config.json"), "{}");
+            write(&default.join("saves/career/one.bin"), cut);
+            if stamped {
+                stamp(&default.join("saves/career/one.bin"));
+            }
+            journal_of_an_older_launcher(&default, &found, &aside, false);
+            let done = recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+            assert_eq!((done.leftover, done.differs), (None, false), "{cut:?} {stamped}");
+            assert_eq!(read(&default.join("saves/career/one.bin")), whole);
+            all_moved(&default);
+        }
+    }
+}
+
+#[test]
+fn a_copy_cut_before_or_after_a_file_takes_its_name_is_finished() {
+    for renamed in [false, true] {
+        let (_dir, default, found, _) = moving_out("relocate-rename-cut", false);
+        write(&default.join("profiles/default.json"), "{}");
+        stamp(&default.join("profiles/default.json"));
+        let name = if renamed { "one.bin" } else { ".swofty-copying" };
+        write(&default.join("saves/career").join(name), "a career");
+        stamp(&default.join("saves/career").join(name));
+        let aside = default.with_file_name("Swofty.fresh-old");
+        journal_of_an_older_launcher(&default, &found, &aside, false);
+        let done = recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+        assert_eq!(done.leftover, None, "{renamed}");
+        all_moved(&default);
+        assert!(!default.join("saves/career/.swofty-copying").exists());
+        assert!(!aside.exists() && !found.exists(), "{renamed}");
+    }
+}
+
+#[test]
+fn a_used_default_folder_is_neither_set_aside_nor_filled_again() {
+    let (_dir, default, found, _) = moving_out("relocate-used", false);
+    fill_with_moved(&default);
+    std::fs::remove_file(default.join("saves/career/one.bin")).unwrap();
+    write(&default.join("saves/career/two.bin"), "made since");
+    half_delete(&found).unwrap();
+    let aside = default.with_file_name("Swofty.fresh-old");
+    journal_of_an_older_launcher(&default, &found, &aside, false);
+    let done = recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    assert_eq!((done.leftover, done.differs), (Some(found.clone()), true));
+    assert!(!aside.exists());
+    assert_eq!(read(&default.join("saves/career/two.bin")), "made since");
+    assert!(default.join("addons/mine.progressive/swofty.json").is_file());
+    assert!(!default.join("saves/career/one.bin").exists(), "not brought back");
+    assert_eq!(read(&found.join("saves/career/one.bin")), "a career");
+}

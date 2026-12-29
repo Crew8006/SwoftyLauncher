@@ -78,6 +78,7 @@ const fn ops(rename: fn(&Path, &Path) -> std::io::Result<()>, same_volume: bool)
         free: |_| None,
         same_volume: if same_volume { |_, _| true } else { |_, _| false },
         link: link::create,
+        remove: copy::remove,
     }
 }
 
@@ -459,6 +460,7 @@ fn a_copy_changes_nothing_until_recover_switches_it() {
         Recovered {
             to: to.clone(),
             leftover: None,
+            differs: false,
             adopted: false
         }
     );
