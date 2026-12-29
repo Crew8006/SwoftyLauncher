@@ -233,7 +233,7 @@ Choose the event with a `SWOFTY_EVENT_*` constant from `swofty_api.h`:
 
 `session.start` fires when the game enters a session (`Game_GameModule_OnSessionEnter`), `race.start` when the formation lap component reports the race started. Both pass `a = b = 0` and no `data`.
 
-`lap` fires when a car crosses the line and its lap counter changes, once per crossing for each car of the session. `e->a` is the car's index in the session, `e->b` is 0 and `data` is null (see [Sessions](/std/systems/sessions#a-cars-lap)). `SWOFTY_ERS_GUARD=0` turns it off.
+`lap` fires when a car crosses the line and its lap counter changes, once per crossing for each car of the session. `e->a` is the car's index in the session, `e->b` is 0 and `data` is null (see [Sessions](/std/systems/sessions#a-car-s-lap)). `SWOFTY_ERS_GUARD=0` turns it off.
 
 `session.end` fires once when the session ends: when `StateSession` exits, or, if the game goes straight to unloading, when `StateUnloadSession` begins, or when a new `session.start` arrives while one is still open (a restart). `session.unload` fires once when `StateUnloadSession` begins, after `session.end`. The order for one session is `session.start`, `session.end`, `session.unload`; a restart gives `session.end` then `session.start` again, and a quit mid-session gives `session.end` then `session.unload`. Neither carries `data`. `e->a` on `session.end` says why it fired: `0` the session state exited, `1` a restart, `2` the session was still open when unloading began. `session.unload` passes `a = b = 0`.
 
