@@ -2732,5 +2732,11 @@
   "The launcher could not check whether your My Team careers keep their team.": "启动器无法确认你的我的车队生涯是否会保留车队。",
   "No career in this season yet": "本赛季还没有生涯",
   "{season} is on, but you don't have a career in it yet. Start one with New Career in the game, then save, close the game and press Play again to load its cars.": "{season} 已启用，但你还没有该赛季的生涯。请在游戏中通过“新生涯”开始一个，然后保存、关闭游戏并再次点击开始游戏，以加载其赛车。",
-  "{season} is on, but you don't have a career in it yet. Start one with New Career in the game.": "{season} 已启用，但你还没有该赛季的生涯。请在游戏中通过“新生涯”开始一个。"
+  "{season} is on, but you don't have a career in it yet. Start one with New Career in the game.": "{season} 已启用，但你还没有该赛季的生涯。请在游戏中通过“新生涯”开始一个。",
+  "Old launcher files in the game folder": "游戏文件夹中有旧的启动器文件",
+  "The game folder has an old copy of a file Swofty Launcher adds ({count} file in F1Manager24/Content/Paks). The game loads it over the current one, so add-ons turned on since, such as a new season, may not show. Moving it puts it in the launcher's data folder, and nothing is deleted.": ["游戏文件夹中有一份 Swofty Launcher 添加的文件的旧副本（F1Manager24/Content/Paks 中有 {count} 个文件）。游戏会优先加载它们而不是当前文件，因此之后启用的插件（例如新赛季）可能不会出现。移动后它们会放到启动器的数据文件夹中，不会删除任何内容。"],
+  "Move and start": "移动并开始",
+  "They are in {folder}.": "文件位于 {folder}。",
+  "Old files moved": "旧文件已移动",
+  "Nothing was moved": "未移动任何文件"
 }
