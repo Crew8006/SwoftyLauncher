@@ -387,6 +387,7 @@ export default {
                     { text: "Mixin API", link: "/reference/std/mixin", icon: "file" },
                     { text: "Settings", link: "/reference/std/settings", icon: "file" },
                     { text: "UI", link: "/reference/std/ui", icon: "file" },
+                    { text: "JSON", link: "/reference/std/json", icon: "file" },
                   ],
                 },
                 {

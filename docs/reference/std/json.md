@@ -18,11 +18,11 @@ namespace json = swofty::json;
 void save_backup()
 {
     json::Value cfg = json::parse(R"({"preset":"wet","laps":5,"tyres":["wet","inter"]})");
-    std::string_view preset = cfg["preset"].as_string("dry");
+    std::string preset{cfg["preset"].as_string("dry")};
     int laps = static_cast<int>(cfg["laps"].as_int(3));
     cfg["tyres"].push_back("soft");                       // the array holds three strings now
     cfg["options"]["ai_difficulty"] = 90;                 // a missing object is made on the way
-    swofty::log("[backup] %s, %d laps, saved: %s", std::string(preset).c_str(), laps,
+    swofty::log("[backup] %s, %d laps, saved: %s", preset.c_str(), laps,
                 json::dump(cfg).c_str());
 }
 ```
@@ -31,8 +31,8 @@ void save_backup()
 [backup] wet, 5 laps, saved: {"preset":"wet","laps":5,"tyres":["wet","inter","soft"],"options":{"ai_difficulty":90}}
 ```
 
-- **Header:** `swofty/json.hpp`, namespace `swofty::json`
-- **Table:** none: header only, any API version, any thread
+- **Header:** `swofty/json.hpp`, namespace `swofty::json`. It is not in the addon template's `native/include/`; `swofty dev new <id> --registry` copies the SDK headers in
+- **Table:** none: header only, any API version, any thread. A `Value` is not synchronised: guard one that is shared between threads, even for reads
 - **Exceptions:** none; every function is `noexcept` or reports failure through its return value or `Error`
 
 ## Values
@@ -52,17 +52,18 @@ A `Value` holds one of seven kinds, read with `type()` or one of the `is_*()` ca
 - **Numbers keep their kind.** An integer literal that fits `std::int64_t` is an integer. A literal with a fraction or an exponent, or one too big for `std::int64_t`, is a double. An unsigned integer too big for `std::int64_t` becomes a double.
 - **`dump` writes a double with a fraction or an exponent**, so it parses back as a double: `2.0` stays floating and `2` stays an integer. A NaN or infinite double is written as `null`.
 - **Objects keep their members in insertion order.** A repeated key in a document keeps its first place and its last value.
-- `Value::array()` and `Value::object()` take an initializer list: `json::Value::object({{"name", "Wet race"}, {"laps", 5}})`.
+- `Value::array()` and `Value::object()` take an initializer list: <span v-pre>`json::Value::object({{"name", "Wet race"}, {"laps", 5}})`</span>.
 
 ## Reading
 
 ```cpp
-const json::Value &v = cfg["preset"];                // missing key: a null value, not an error
-bool wet = cfg["preset"].as_string() == "wet";       // "" for a missing or non-string value
-int laps = cfg["laps"].as_int(3);                    // the fallback is returned when the kind is wrong
-double f = cfg["tyres"].as_double(0.0);              // integers convert to double
-bool has = cfg.contains("options");                  // true when the key exists, whatever its value
-const json::Value *p = cfg.find("laps");             // nullptr when the key is missing
+const json::Value &c = cfg;                          // read through a const reference: a non-const [] adds a missing key
+const json::Value &v = c["preset"];                  // missing key: a null value, not an error
+bool wet = c["preset"].as_string() == "wet";         // "" for a missing or non-string value
+int laps = c["laps"].as_int(3);                      // the fallback is returned when the kind is wrong
+double f = c["laps"].as_double(0.0);                 // integers convert to double
+bool has = c.contains("options");                    // true when the key exists, whatever its value
+const json::Value *p = c.find("laps");               // nullptr when the key is missing
 ```
 
 - `operator[](key)` and `operator[](index)` on a const value give a null value for a missing key or an out-of-range index, and for a value of another kind. They never fail.
@@ -98,7 +99,7 @@ if (!err.ok()) {
 ```
 
 - `parse(text, err = nullptr)` returns a null value and fills `err` (`offset`, `line`, `column`, `message`) on a malformed document. On success `err.ok()` is true; `err` is cleared first.
-- `parse(text, options, err = nullptr)` takes `ParseOptions`. The defaults accept what most JSON readers do: a repeated key keeps its first place and its last value (`unique_keys` false), and a leading UTF-8 byte order mark is skipped (`allow_bom` true). `ParseOptions::strict()` sets `unique_keys` true and `allow_bom` false, as the core reads registry data files.
+- `parse(text, options, err = nullptr)` takes `ParseOptions`. The defaults accept what most JSON readers do: a repeated key keeps its first place and its last value (`unique_keys` false), and a leading UTF-8 byte order mark is skipped (`allow_bom` true). `ParseOptions::strict()` sets `unique_keys` true and `allow_bom` false.
 - A document nests at most `json::max_depth` (256) levels; a deeper one is refused.
 - Only JSON text is accepted: no comments, no trailing commas, no single quotes.
 
@@ -131,7 +132,7 @@ std::string seg = json::escape("a/b");                       // "a~1b"
 
 ### The keyed form
 
-A list whose elements carry key fields can be named by key instead of by index. A segment is `field=value`, several fields are joined with `,`, and a key value that holds `,`, `"`, `=` or is empty is written as a JSON string:
+A list whose elements carry key fields can be named by key instead of by index. A segment is `field=value`, several fields are joined with `,`, and a key value that holds `,`, `"` or `=`, is empty, or reads as a number, `true`, `false` or `null` is written as a JSON string:
 
 ```text
 teams/slot=1/seats/0
@@ -163,10 +164,10 @@ For a list at a keyed path, the patch merges element by element:
 
 ## Equality
 
-`a == b` compares two `Value`s and their `Object`s. Values of different kinds are not equal, except that an integer and a double with the same value compare equal (`2` equals `2.0`). Objects compare by their entries: same keys, same values, in the same order.
+`a == b` compares two `Value`s and their `Object`s. Values of different kinds are not equal, except that an integer and a double with the same value compare equal (`2` equals `2.0`). Objects compare equal when they have the same keys with the same values, in any order.
 
 ## Limits
 
 - Documents nest at most `max_depth` (256) levels.
 - Parse, dump, pointers and patches never throw; a malformed document, a missing value or a refused patch is reported through the return value or `Error`.
-- A pointer or patch applied to a value that does not fit its shape leaves the value as it was.
+- A refused `set` and a `merge_patch` that returns `false` leave the value as it was. A merge patch does not refuse a target of another kind: an object patch turns it into an object.

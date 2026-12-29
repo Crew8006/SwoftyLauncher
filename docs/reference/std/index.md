@@ -195,7 +195,7 @@ packages/sdk/include/
   swofty/mem.hpp            guarded memory reads: read, in_image, object_like, c_string
   swofty/game_mem.hpp       data binding writes and game allocator calls (not in the template's native/include/)
   swofty/assets.hpp         runtime asset loading
-  swofty/json.hpp           JSON values, JSON Pointers with the keyed form, and merge patches
+  swofty/json.hpp           JSON values, JSON Pointers with the keyed form, and merge patches (not in the template's native/include/)
 native/include/
   swofty/game.hpp, swofty/game/*.hpp   the Game API: the engine's functions, structs and sites
 ```
