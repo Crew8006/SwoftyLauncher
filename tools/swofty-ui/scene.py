@@ -193,7 +193,7 @@ class XrefResolver:
         return self._by_id.get(cid)
 
     def get(self, eaid, prefer=None, stack=(), reveal=False):
-        ck = (eaid, reveal)
+        ck = (eaid, prefer, stack, reveal)
         if ck in self.cache:
             return self.cache[ck]
         if eaid in stack:
