@@ -142,7 +142,7 @@ class ErpCatalog:
         if r is None:
             raise KeyError(f'{name} not in {rel}')
         frags = r[3]
-        if frag >= len(frags):
+        if frag < 0 or frag >= len(frags):
             raise KeyError(f'{name} has {len(frags)} fragment(s), asked for {frag}')
         _fn, off, _size, _flags, comp, packed = frags[frag]
         with open(self.erp_path(rel), 'rb') as f:
