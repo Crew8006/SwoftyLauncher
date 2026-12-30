@@ -152,7 +152,9 @@ def find_steam_game():
             state = acf.get('AppState')
             installdir = state.get('installdir') if isinstance(state, dict) else None
             if isinstance(installdir, str) and installdir:
-                return os.path.join(steamapps, 'common', installdir)
+                path = os.path.join(steamapps, 'common', installdir)
+                if os.path.isdir(path):
+                    return path
     return None
 
 
