@@ -1766,6 +1766,7 @@ window.addEventListener('keydown', (ev) => {
   if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
   if (mod && ev.key.toLowerCase() === 'd') { ev.preventDefault(); doClone(); return; }
   if (mod) return;
+  if (ev.key === ' ' && ev.target.matches && ev.target.matches(':focus-visible')) return;
   if (ev.key === ' ') { S.space = true; cv.className = 'grab'; ev.preventDefault(); return; }
   if (ev.key === 'Delete' || ev.key === 'Backspace') { doDelete(); return; }
   if (ev.key === 'f' || ev.key === 'F') { if (ev.shiftKey) fitSelection(); else fitScene(); return; }
