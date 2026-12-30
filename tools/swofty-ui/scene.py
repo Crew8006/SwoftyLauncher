@@ -21,6 +21,7 @@ TRANSFORM_FIELDS = {'position': 'vec3', 'scale': 'vec3', 'rotation': 'quat'}
 EDITABLE_PARAM_TYPES = {'fp32', 'si32', 'ui32', 'ui16', 'ui08', 'bool', 'vec3', 'vec4', 'quat'}
 TEXT_HEIGHT_PER_PT = 0.0122
 MAX_NAME_BYTES = 200
+F32_MAX = 3.4028234663852886e38
 
 
 class OpError(Exception):
@@ -372,11 +373,15 @@ def coerce(vtype, value, old):
             vals += [float(x) for x in pad] + [0.0] * (4 - len(vals) - len(pad))
         if not all(math.isfinite(x) for x in vals):
             raise ValueError('non-finite value')
+        if not all(abs(x) <= F32_MAX for x in vals):
+            raise ValueError('value out of float32 range')
         return vals[:4]
     if vtype == 'fp32':
         f = float(value)
         if not math.isfinite(f):
             raise ValueError('non-finite value')
+        if abs(f) > F32_MAX:
+            raise ValueError('value out of float32 range')
         return f
     if vtype == 'bool':
         if isinstance(value, str):
