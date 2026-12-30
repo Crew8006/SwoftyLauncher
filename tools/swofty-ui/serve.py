@@ -210,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get('Content-Length') or 0)
+        if n < 0:
+            raise ValueError('bad request body size')
         if n > MAX_BODY:
             raise ValueError('request body too large')
         return self.rfile.read(n) if n else b''
