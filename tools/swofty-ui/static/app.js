@@ -1835,13 +1835,19 @@ function saveLocal() {
   try {
     if (S.ops.length || S.redo.length) localStorage.setItem('swofty-ui:edits:' + k, JSON.stringify({ doc: S.doc, ops: S.ops, redo: S.redo, t: Date.now() }));
     else localStorage.removeItem('swofty-ui:edits:' + k);
+    if (S.origin.kind === 'erp') localStorage.removeItem('swofty-ui:edits:erp:' + S.origin.eaid);
   } catch (_) { /* storage unavailable */ }
 }
 
 function offerRestore() {
   const k = originKey(S.origin);
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem('swofty-ui:edits:' + k) || 'null'); } catch (_) { saved = null; }
+  try {
+    saved = JSON.parse(localStorage.getItem('swofty-ui:edits:' + k) || 'null');
+    if (!saved && S.origin && S.origin.kind === 'erp') {
+      saved = JSON.parse(localStorage.getItem('swofty-ui:edits:erp:' + S.origin.eaid) || 'null');
+    }
+  } catch (_) { saved = null; }
   const old = $('.banner');
   if (old) old.remove();
   if (!saved || !saved.ops || !saved.ops.length) return;
