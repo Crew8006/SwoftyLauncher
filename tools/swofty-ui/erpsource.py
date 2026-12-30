@@ -134,7 +134,7 @@ class ErpCatalog:
             self._toc[rel] = (meta, res, by_name)
             while len(self._toc) > 6:
                 self._toc.popitem(last=False)
-        return self._toc[rel]
+            return self._toc[rel]
 
     def read_fragment(self, rel, name, frag=0):
         meta, _res, by_name = self.toc(rel)
