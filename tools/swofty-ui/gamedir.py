@@ -186,9 +186,9 @@ def ui_package_of(path):
     if not path or not os.path.isdir(path):
         return None
     cand = os.path.join(path, *UI_PACKAGE)
-    if os.path.isdir(cand) and any(n.endswith('.erp') for n in os.listdir(cand)):
+    if os.path.isdir(cand) and any(n.lower().endswith('.erp') for n in os.listdir(cand)):
         return cand
-    if any(n.endswith('.erp') for n in os.listdir(path)):
+    if any(n.lower().endswith('.erp') for n in os.listdir(path)):
         return path
     return None
 
