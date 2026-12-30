@@ -94,7 +94,10 @@ class App:
     def open_bytes(self, data, origin):
         if data[:4] != b'!pkg':
             raise ValueError('not an .idf (!pkg) file')
-        doc = I.Idf(data)
+        try:
+            doc = I.Idf(data)
+        except Exception as ex:
+            raise ValueError(f'not a readable .idf: {ex}')
         origin = self.identify(data, origin)
         doc_id = self.docs.add(data, origin)
         return self.model(doc_id, doc, origin)
