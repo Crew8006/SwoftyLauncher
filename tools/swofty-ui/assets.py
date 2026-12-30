@@ -128,8 +128,9 @@ class AssetResolver:
             val = fn()
         except Exception as ex:
             val = {'error': f'{type(ex).__name__}: {ex}'}
-        with self.lock:
-            self.cache[key] = val
+        if not (isinstance(val, dict) and 'error' in val):
+            with self.lock:
+                self.cache[key] = val
         return val
 
     def material(self, path, prefer=None):
