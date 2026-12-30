@@ -5,6 +5,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName;
+use gpui_kit::component::input::InputEvent;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::*;
 use swofty_core::catalog::publishers;
@@ -13,15 +14,18 @@ use swofty_core::game::GameId;
 use swofty_core::manifest::Category;
 use swofty_i18n::tr;
 
-use super::authors::View;
 use super::*;
 use crate::services::library::Type;
-use crate::shell::Shell;
+use crate::shell::{Page, Shell};
 use crate::ui::scale::{font_px, px};
 use crate::ui::theme::Palette;
 use crate::ui::token_search::{
-    self, Act, ChipView, Key, OnAct, Parsed, Section, Suggestion, Token, TokenField, TokenSearch, Typing,
+    self, Act, ChipView, FIELD_H, Key, OnAct, Parsed, Section, Suggestion, Token, TokenField, TokenSearch,
+    Typing,
 };
+
+/// The search field's height in the tab bar.
+const BAR_FIELD_H: f32 = 40.;
 
 /// The qualifiers Discover's search knows, each with the other spellings it takes.
 pub(super) const KEYS: &[Key] = &[
@@ -677,14 +681,22 @@ impl Shell {
     }
 
     /// Discover's search field, its chips and its dropdown.
-    pub(super) fn discover_search(&mut self, p: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
-        let text = self.browser.finder.text(cx);
+    pub(super) fn discover_search(&mut self, bar: bool, p: Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        // Mod Packs isn't filtered, so its field holds no chips and none of the addons' search.
+        let packs = self.navigation.page == Page::Modpacks;
+        let text = if packs {
+            self.browser.pack_finder.text(cx)
+        } else {
+            self.browser.finder.text(cx)
+        };
         let searching = !search_query(&text).is_empty();
-        let chosen = self.chosen(searching);
-        let tokens = self
-            .browser
-            .finder
-            .arrange(chosen.iter().map(Choice::token).collect());
+        let (chosen, tokens) = if packs {
+            (Vec::new(), Vec::new())
+        } else {
+            let chosen = self.chosen(searching);
+            let tokens = chosen.iter().map(Choice::token).collect();
+            (chosen, self.browser.finder.arrange(tokens))
+        };
         let ordered: Vec<Choice> = tokens
             .iter()
             .filter_map(|t| chosen.iter().find(|c| c.token() == *t).cloned())
@@ -712,13 +724,30 @@ impl Shell {
                 }
             })
             .collect();
-        let (typed, typing) = self.browser.finder.typing(KEYS, cx);
+        let search = if packs {
+            &self.browser.pack_finder
+        } else {
+            &self.browser.finder
+        };
+        let (typed, typing) = search.typing(KEYS, cx);
         let (menu, pick_first) = self.search_menu(&typing, text.trim().is_empty(), p);
         let picks = Rc::new(menu.picks);
         let on: OnAct<Shell> = Rc::new(move |this, act, window, cx| match act {
             Act::Pick(i) => {
                 if let Some(pick) = picks.get(i).cloned() {
-                    this.search_pick(pick, typed.clone(), window, cx);
+                    if !packs {
+                        this.search_pick(pick, typed.clone(), window, cx);
+                    } else if let Pick::Key(key) = pick {
+                        let typed = typed.clone();
+                        this.browser
+                            .pack_finder
+                            .replace(typed, &format!("{key}:"), window, cx);
+                    } else {
+                        this.fresh_search(window, cx);
+                        this.search_pick(pick, 0..0, window, cx);
+                        this.show_results(window, cx);
+                        window.focus(&this.root_focus, cx);
+                    }
                 }
             }
             Act::Remove(i) => {
@@ -726,22 +755,62 @@ impl Shell {
                     this.unchoose(c, cx);
                 }
             }
+            Act::Submit if packs => {
+                let text = this.browser.pack_finder.text(cx);
+                if !text.trim().is_empty() {
+                    this.search_from_packs(text, window, cx);
+                }
+            }
             Act::Submit => {
                 this.remember_search(cx);
                 this.browser.finder.close();
                 cx.notify();
             }
+            Act::Clear if packs => {
+                this.browser.pack_finder.set_text(String::new(), window, cx);
+                cx.notify();
+            }
             Act::Clear => this.clear_search_and_filters(window, cx),
         });
-        TokenField {
-            id: "browser-search",
+        let field = TokenField {
+            id: if packs { "pack-search" } else { "browser-search" },
             chips,
             menu: menu.sections,
             pick_first,
-            get: finder,
+            get: if packs { pack_finder } else { finder },
             on,
-        }
-        .render(&self.browser.finder, p, cx)
+            height: if bar { BAR_FIELD_H } else { FIELD_H },
+            placeholder: bar.then(|| tr("Search addons and creators")),
+        };
+        let search = if packs {
+            &self.browser.pack_finder
+        } else {
+            &self.browser.finder
+        };
+        field.render(search, p, cx)
+    }
+
+    /// Drops the addons' search and filters, for a new search made on Mod Packs.
+    fn fresh_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hide_code = self.browser.hide_code;
+        self.clear_search_and_filters(window, cx);
+        self.browser.hide_code = hide_code;
+        self.browser.trail = Default::default();
+    }
+
+    /// Carries what is typed on Mod Packs into the addons' search, where the typing goes on.
+    fn search_from_packs(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.fresh_search(window, cx);
+        self.browser.finder.set_text(text, window, cx);
+        self.show_results(window, cx);
+        self.browser.finder.focus(window, cx);
+    }
+
+    /// Goes from Mod Packs to the addons, leaving its field empty.
+    fn show_results(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.browser.pack_finder.set_text(String::new(), window, cx);
+        self.browser.pack_finder.close();
+        self.open_page(Page::Browser, cx);
     }
 
     /// The "Try" chips over the right of an empty search: tokens to click, each running that search.
@@ -749,7 +818,7 @@ impl Shell {
         let idle = !self.browser.finder.focused()
             && self.browser.finder.text(cx).is_empty()
             && self.chosen(false).is_empty();
-        if !idle || self.layout.content_width < 1080. || self.browser.addons.is_empty() {
+        if !idle || self.discover_width() < 1080. || self.browser.addons.is_empty() {
             return None;
         }
         let top = self.browser.all_creators().into_iter().next().map(|c| c.name);
@@ -814,21 +883,25 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let grid = match self.browser.trail.view() {
-            View::Creators | View::Author(_) => false,
-            View::Addon(id) => !self.browser.has(id),
-            _ => true,
+        let shown = if self.navigation.page == Page::Modpacks {
+            self.discover_search_room()
+        } else {
+            self.discover_grid()
         };
-        if !grid {
+        if !shown {
             return false;
         }
         let k = &ev.keystroke;
         let ctrl = k.modifiers.control || k.modifiers.platform;
         let free = window.focused(cx).is_none_or(|f| f == self.root_focus);
-        let wanted =
-            (ctrl && k.key == "k") || (k.key == "/" && !ctrl && free && !self.browser.finder.focused());
+        let search = if self.navigation.page == Page::Modpacks {
+            &self.browser.pack_finder
+        } else {
+            &self.browser.finder
+        };
+        let wanted = (ctrl && k.key == "k") || (k.key == "/" && !ctrl && free && !search.focused());
         if wanted {
-            self.browser.finder.focus(window, cx);
+            search.focus(window, cx);
         }
         wanted
     }
@@ -836,6 +909,10 @@ impl Shell {
 
 fn finder(shell: &mut Shell) -> &mut TokenSearch {
     &mut shell.browser.finder
+}
+
+fn pack_finder(shell: &mut Shell) -> &mut TokenSearch {
+    &mut shell.browser.pack_finder
 }
 
 /// The search state the browser keeps, for its constructor.
@@ -846,4 +923,26 @@ pub(super) fn new_search(window: &mut Window, cx: &mut Context<Shell>) -> TokenS
         window,
         cx,
     )
+}
+
+/// The search state of the field over Mod Packs, for the browser's constructor.
+pub(super) fn new_pack_search(window: &mut Window, cx: &mut Context<Shell>) -> TokenSearch {
+    let search = TokenSearch::new(tr("Search addons and creators"), pack_finder, window, cx);
+    cx.subscribe_in(
+        &search.input,
+        window,
+        |shell, input, e: &InputEvent, window, cx| {
+            if !matches!(e, InputEvent::Change) {
+                return;
+            }
+            // Text an input method is still composing stays put until it is committed.
+            let composing = input.update(cx, |s, cx| s.marked_text_range(window, cx).is_some());
+            let text = input.read(cx).value().to_string();
+            if !composing && !text.trim().is_empty() && shell.navigation.page == Page::Modpacks {
+                shell.search_from_packs(text, window, cx);
+            }
+        },
+    )
+    .detach();
+    search
 }
