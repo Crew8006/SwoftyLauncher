@@ -397,6 +397,8 @@ class Handler(BaseHTTPRequestHandler):
                 continue
             # The editor spells a missing material as "null" in its key; JSON gives None here.
             key = f"{res}|{'null' if mat is None else mat}"
+            if erp:
+                key = f"{erp}|{key}"
             if self.app.assets is None:
                 out[key] = {'error': 'no game folder loaded'}
             elif i >= 4000:
