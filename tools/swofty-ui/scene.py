@@ -345,6 +345,8 @@ def resolve_key(doc, key):
     parts = str(key).split('.')
     try:
         si = int(parts[0])
+        if si < 0:
+            raise ValueError
         entry = doc.scenes[si].entry
     except (ValueError, IndexError):
         raise KeyError(f'bad element key {key!r}')
@@ -355,6 +357,8 @@ def resolve_key(doc, key):
         kids = child_objs(obj)
         try:
             i = int(idx)
+            if i < 0:
+                raise ValueError
             child = kids[i]
         except (ValueError, IndexError):
             raise KeyError(f'bad element key {key!r}')
