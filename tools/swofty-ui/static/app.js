@@ -1835,7 +1835,11 @@ function saveLocal() {
   try {
     if (S.ops.length || S.redo.length) localStorage.setItem('swofty-ui:edits:' + k, JSON.stringify({ doc: S.doc, ops: S.ops, redo: S.redo, t: Date.now() }));
     else localStorage.removeItem('swofty-ui:edits:' + k);
-    if (S.origin.kind === 'erp') localStorage.removeItem('swofty-ui:edits:erp:' + S.origin.eaid);
+    const old = S.origin.kind === 'erp' ? 'swofty-ui:edits:erp:' + S.origin.eaid : null;
+    if (old && old !== 'swofty-ui:edits:' + k) {
+      const prior = JSON.parse(localStorage.getItem(old) || 'null');
+      if (prior && prior.doc === S.doc) localStorage.removeItem(old);
+    }
   } catch (_) { /* storage unavailable */ }
 }
 
