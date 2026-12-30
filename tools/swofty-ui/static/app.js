@@ -1765,6 +1765,11 @@ window.addEventListener('keyup', (ev) => {
   if (ev.key === ' ') { S.space = false; cv.className = ''; }
 });
 
+window.addEventListener('blur', () => {
+  S.space = false;
+  if (!S.drag) cv.className = '';
+});
+
 /* ---------- options ---------- */
 
 for (const [id, key] of [['opt-textures', 'textures'], ['opt-outlines', 'outlines'], ['opt-text', 'text'], ['opt-reveal', 'reveal'], ['opt-xrefs', 'xrefs'], ['opt-frame', 'frame'], ['opt-grid', 'grid'], ['opt-pivots', 'pivots']]) {
