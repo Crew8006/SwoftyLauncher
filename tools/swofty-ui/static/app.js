@@ -596,6 +596,8 @@ function render() {
 
 function drawRefWarnings() {
   ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
   for (const [k, w] of S.world) {
     const e = E(k);
     if (!refBad(e) || hiddenEl(e)) continue;
