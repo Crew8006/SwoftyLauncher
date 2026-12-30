@@ -301,8 +301,10 @@ function compose() {
     const o = dfs++;
     const w = { k, m, pm, poly: null, aabb: null, area: 0, pivot: [m[3], m[7]], gaabb: null, ghosts: null, L };
     if (e.geoms.length || e.type === 'eText') {
-      S.paints.push({ k, L, o, m, t: e.type, n: e.name, g: e.geoms.map((g) => visKey(g.resourceid, g.materialid)),
-        box: e.box, a: param(e, 'halign'), c: param(e, 'textcase') });
+      const erp = (S.origin && S.origin.erp) || null;
+      S.paints.push({ k, L, o, m, t: e.type, n: e.name,
+        g: e.geoms.map((g) => ({ res: g.resourceid, mat: g.materialid, erp, key: visKey(g.resourceid, g.materialid, erp) })),
+        erp, box: e.box, a: param(e, 'halign'), c: param(e, 'textcase') });
     }
     if (e.box) {
       const pts = corners(e.box.min, e.box.max).map((c) => apply(m, c[0], c[1], c[2]));
@@ -325,7 +327,8 @@ function compose() {
           const poly = hull(corners(it.min, it.max).map((c) => apply(mm, c[0], c[1], c[2])));
           if ((it.g && it.g.length) || it.t === 'eText') {
             S.paints.push({ k, ghost: true, L: it.L == null ? L : it.L, o: o + (i + 1) / (n + 1), m: mm, t: it.t, n: it.n,
-              g: (it.g || []).map(([r, mt]) => visKey(r, mt)), erp: it.e, box: { min: it.min, max: it.max }, a: it.a, c: it.c });
+              g: (it.g || []).map(([r, mt]) => ({ res: r, mat: mt, erp: it.e, key: visKey(r, mt, it.e) })),
+              erp: it.e, box: { min: it.min, max: it.max }, a: it.a, c: it.c });
           }
           return { t: it.t, n: it.n, poly };
         });
@@ -344,7 +347,7 @@ function effectiveLayer(e, parent) {
   return param(e, 'eLayer.layerIsOffset') && parent != null ? parent + v : v;
 }
 
-const visKey = (res, mat) => `${res}|${mat === undefined || mat === null || mat === '' || mat === 'undefined' ? 'null' : mat}`;
+const visKey = (res, mat, erp) => `${erp ? erp + '|' : ''}${res}|${mat === undefined || mat === null || mat === '' || mat === 'undefined' ? 'null' : mat}`;
 
 /* ---------- canvas ---------- */
 
@@ -785,11 +788,12 @@ function drawGeom(p, vis) {
     return;
   }
   if (texName) {
-    const t = S.tex.get(texName);
+    const tkey = texKey(texName, vis.erp);
+    const t = S.tex.get(tkey);
     if (!t) ensureTexture(texName, vis.erp);
     if (t && t.canvas) {
       ctx.globalAlpha = alpha;
-      const img = tintedCanvas(texName, t, col);
+      const img = tintedCanvas(tkey, t, col);
       fillMapped(scr, vis.uv, vis.idx, t.w, t.h, () => { ctx.fillStyle = patternOf(img); }, opts);
     }
   } else if (sh === 'ui_circular_fill.nefx2') {
@@ -875,7 +879,7 @@ function drawPaints() {
     const owner = E(p.k);
     if (!owner || hiddenEl(owner) || S.hiddenTypes.has(p.t)) continue;
     if (p.ghost && !S.opts.xrefs) continue;
-    for (const key of p.g) drawGeom(p, S.vis.get(key));
+    for (const g of p.g) drawGeom(p, S.vis.get(g.key));
     if (p.t === 'eText' && S.opts.text) drawTextPaint(p);
   }
 }
@@ -884,10 +888,10 @@ async function loadVisuals() {
   if (!S.opts.textures || visLoading || !S.model) return;
   const need = new Map();
   for (const p of S.paints) {
-    for (const key of p.g) {
-      if (S.vis.has(key) || need.has(key)) continue;
-      const [res, mat] = key.split('|');
-      need.set(key, { res, mat: mat === 'null' || mat === 'undefined' ? null : mat, erp: p.erp || (S.origin && S.origin.erp) || null });
+    for (const g of p.g) {
+      if (S.vis.has(g.key) || need.has(g.key)) continue;
+      const mat = g.mat === undefined || g.mat === null || g.mat === '' || g.mat === 'undefined' || g.mat === 'null' ? null : g.mat;
+      need.set(g.key, { res: g.res, mat, erp: g.erp });
     }
   }
   if (!need.size) return;
@@ -905,7 +909,7 @@ async function loadVisuals() {
   }
   visLoading = false;
   queueRender();
-  if (!S.paints.some((p) => p.g.some((k) => !S.vis.has(k)))) return;
+  if (!S.paints.some((p) => p.g.some((g) => !S.vis.has(g.key)))) return;
   // Pause before asking again: a failing server must not be hit in an endless loop.
   if (visRetryTimer) return;
   const wait = Math.min(VIS_RETRY_MAX, VIS_RETRY_MIN * 2 ** visRetry);
@@ -913,16 +917,19 @@ async function loadVisuals() {
   visRetryTimer = setTimeout(() => { visRetryTimer = 0; loadVisuals(); }, wait);
 }
 
+const texKey = (name, erp) => `${erp || ''}|${name}`;
+
 function ensureTexture(name, erp) {
-  if (S.tex.has(name)) return;
-  S.tex.set(name, { loading: true });
-  texQueue.push([name, erp]);
+  const key = texKey(name, erp);
+  if (S.tex.has(key)) return;
+  S.tex.set(key, { loading: true });
+  texQueue.push([name, erp, key]);
   pumpTextures();
 }
 
 function pumpTextures() {
   while (texActive < 6 && texQueue.length) {
-    const [name, erp] = texQueue.shift();
+    const [name, erp, key] = texQueue.shift();
     texActive++;
     fetch(`/api/texture?name=${encodeURIComponent(name)}${erp ? '&erp=' + encodeURIComponent(erp) : ''}`)
       .then(async (r) => {
@@ -933,9 +940,9 @@ function pumpTextures() {
         c.width = w;
         c.height = hh;
         c.getContext('2d').putImageData(new ImageData(px, w, hh), 0, 0);
-        S.tex.set(name, { canvas: c, w, h: hh });
+        S.tex.set(key, { canvas: c, w, h: hh });
       })
-      .catch((err) => S.tex.set(name, { error: err.message }))
+      .catch((err) => S.tex.set(key, { error: err.message }))
       .finally(() => { texActive--; pumpTextures(); queueRender(); });
   }
 }
@@ -1269,7 +1276,7 @@ function renderInspector() {
         h('div', {}, h('span', { class: 'lbl' }, 'material'), shortPath(g.materialid)),
         h('div', {}, h('span', { class: 'lbl' }, 'extents'), `${fmtVec((g.extentsmin || []).slice(0, 3))} → ${fmtVec((g.extentsmax || []).slice(0, 3))}`),
         h('div', {}, h('span', { class: 'lbl' }, 'asset'), String(g.asset)),
-        visualInfo(S.vis.get(visKey(g.resourceid, g.materialid))),
+        visualInfo(S.vis.get(visKey(g.resourceid, g.materialid, (S.origin && S.origin.erp) || null))),
         S.origin && S.origin.erp ? btn : null, res));
     });
     insp.append(sec(['Geoms', h('span', { class: 'muted' }, 'drawn art (not rendered here)')], ul));
@@ -1346,7 +1353,7 @@ function visualInfo(v) {
   if (v.error) return h('div', { class: 'small warn' }, `visual: ${v.error}`);
   const col = matColour(v.params || {});
   const tex = (v.textures || [])[0];
-  const t = tex && S.tex.get(tex);
+  const t = tex && S.tex.get(texKey(tex, v.erp));
   return h('div', { class: 'small' },
     h('div', {}, h('span', { class: 'lbl' }, 'shader'), v.shader || '?', ` · slot ${v.slot}`),
     h('div', {}, h('span', { class: 'lbl' }, 'material'), shortPath(v.material)),
@@ -1604,7 +1611,7 @@ function queueCompose() {
   requestAnimationFrame(() => { composeQueued = false; compose(); render(); loadVisuals(); });
 }
 
-const ghostKey = (ref) => (S.opts.reveal ? 'r|' : '') + ref;
+const ghostKey = (ref) => `${(S.origin && S.origin.erp) || ''}|${S.opts.reveal ? 'r|' : ''}${ref}`;
 
 function loadGhosts() {
   for (const e of Object.values(S.els)) {
