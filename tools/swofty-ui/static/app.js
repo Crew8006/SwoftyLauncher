@@ -788,7 +788,7 @@ function drawGeom(p, vis) {
     if (t && t.canvas) {
       ctx.globalAlpha = alpha;
       const img = tintedCanvas(texName, t, col);
-      fillMapped(scr, vis.uv, vis.idx, t.w, t.h, () => { ctx.fillStyle = patternOf(img); }, { radii });
+      fillMapped(scr, vis.uv, vis.idx, t.w, t.h, () => { ctx.fillStyle = patternOf(img); }, opts);
     }
   } else if (sh === 'ui_circular_fill.nefx2') {
     const start = (prm.me_startAngle ?? 0) * Math.PI * 2 - Math.PI / 2;
