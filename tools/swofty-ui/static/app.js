@@ -1912,7 +1912,12 @@ window.addEventListener('popstate', routeFromHash);
 function routeFromHash() {
   const m = /^#(scene|file)=(.+)$/.exec(location.hash);
   if (!m) return false;
-  const v = decodeURIComponent(m[2]);
+  let v;
+  try {
+    v = decodeURIComponent(m[2]);
+  } catch (_) {
+    return false;
+  }
   if (m[1] === 'scene') {
     if (!S.origin || shortPath(S.origin.eaid) !== v) openScene(v);
   } else if (!S.origin || S.origin.file !== v) {
