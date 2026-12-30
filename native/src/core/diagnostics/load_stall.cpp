@@ -43,6 +43,9 @@
 // for 6 s while StateSession runs. SWOFTY_SESSION_FREEZE=0 turns that off, SWOFTY_SESSION_FREEZE_MS sets the 6 s, and
 // the test-only SWOFTY_TEST_SESSION_FREEZE=<seconds> holds the frame tick that long, once, 20 s into a session.
 //
+// A front end scene change that stays pending has reports of its own (scene_change_logic.hpp): the game's warnings can
+// spend both of the stall's reports before the object it waits for exists.
+//
 // Between its reports it also decides when the player is told that the game has frozen (frozen_notice.cpp).
 //
 // And it logs the game window's changes: in front or not, minimised, place and size (window_watch_logic.hpp).
@@ -324,11 +327,27 @@ DWORD WINAPI loop(void *)
                           (unsigned long long)frontend_ms);
             runtime::stall_report(1, 1, why, state);
         }
+        int late_index = 0, late_max = 0;
+        bool in_session;
+        {
+            std::lock_guard<std::mutex> g(lock);
+            in_session = freeze.running() || watch.session_flow();
+        }
+        bool late = runtime::scene_change_due(in_session, why, sizeof why, late_index, late_max);
+        if (late) {
+            {
+                std::lock_guard<std::mutex> g(lock);
+                watch.describe(state, sizeof state, GetTickCount64());
+            }
+            late = runtime::stall_report(late_index, late_max, why, state);
+            if (late)
+                runtime::scene_change_taken();
+        }
         int index = 0;
         bool froze = freeze_on && session_frozen(why, sizeof why, state, sizeof state, index);
         if (froze)
             runtime::stall_report(index, sf::kMaxReports, why, state);
-        tell_frozen(d.report || front || froze);
+        tell_frozen(d.report || front || late || froze);
     }
 }
 
@@ -365,6 +384,8 @@ void load_stall_game_line(const char *line)
 {
     if (ls::game_deadlock_line(line))
         load_stall_signal(ls::GameDeadlock, 0);
+    else
+        team_hq_game_line(line);
 }
 
 void load_stall_flow(uint32_t hash, uint32_t to, const char *name)

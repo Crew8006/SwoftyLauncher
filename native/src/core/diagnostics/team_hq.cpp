@@ -1,27 +1,29 @@
 #include "core/diagnostics/load_stall_logic.hpp"
+#include "core/diagnostics/scene_change_logic.hpp"
 #include "core/diagnostics/team_hq_cars_logic.hpp"
 #include "core/diagnostics/team_hq_logic.hpp"
 #include "core/runtime/build.hpp"
+#include "core/runtime/guarded_copy.hpp"
 #include "core/runtime/runtime.hpp"
 
 #include <windows.h>
 
-#include <swofty/mem.hpp>
 #include <swofty/mixin.hpp>
 
 #include <atomic>
 #include <cstdio>
-#include <cstring>
 #include <mutex>
 
-// The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq_logic.hpp).
+// The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq_logic.hpp), and the
+// front end's pending scene change, with its own reports and its line when it gets through (scene_change_logic.hpp).
 // Nothing is hooked and nothing is written. The patterns are scanned once at the ready stage; where one does not match,
-// the section says which and reads nothing.
+// the section says so and reads nothing.
 
 namespace {
 
 namespace th = runtime::team_hq;
 namespace bp = runtime::build_proof;
+namespace sc = runtime::scene_change;
 
 constexpr bp::Proof LAYOUT{"the front end scene system's worlds (+0xf0, +0xf8, +0x100)",
                            bp::bit(bp::Build::kb) | bp::bit(bp::Build::ea) | bp::bit(bp::Build::steam_1_0_145) |
@@ -42,16 +44,33 @@ constinit std::atomic<bool> cars_on{false};
 constinit std::atomic<bool> decals_on{false};
 constinit th::Cars cars;
 
+constinit std::mutex missing_lock;
+constinit sc::Missing missing{};
+
+constinit std::atomic<bool> scene_on{false};
+constinit sc::Copy scene_copy{};
+constinit std::atomic<uint64_t> start_node{0};
+constinit std::atomic<uint64_t> scene_manager{0};
+// The watchdog thread's alone.
+constinit sc::Look poll_look{};
+constinit sc::Wait scene_wait{};
+char scene_line[sc::kLineMax];
+// The report's alone: one report is written at a time.
+constinit sc::Look report_look{};
+
 constinit std::mutex lock;
 constinit th::Waits waits{};
 constinit th::Snapshot snapshot{};
 
 bool read_game(uint64_t at, void *out, size_t n)
 {
-    if (!at || at + n < at || !swofty::mem::readable(uintptr_t(at), n))
-        return false;
-    std::memcpy(out, reinterpret_cast<const void *>(at), n);
-    return true;
+    return at && at + n >= at && runtime::guarded_copy_bytes(uintptr_t(at), out, n);
+}
+
+sc::Missing missing_now()
+{
+    std::lock_guard<std::mutex> g(missing_lock);
+    return missing;
 }
 
 bool matches_once(const th::Pattern &p)
@@ -62,6 +81,21 @@ bool matches_once(const th::Pattern &p)
         swofty::log("[stall] team hq: %s matched %d time(s) on this build", p.what, hits);
     return hits == 1 && at;
 }
+
+// The front end's scene manager, which the start page's and Team HQ's states hold; kept once seen.
+uint64_t find_manager()
+{
+    uint64_t at = 0;
+    if (uint64_t state = start_node.load())
+        th::ms::fetch(read_game, state + th::ms::kManager, at);
+    if (uint64_t state = node.load(); !at && state)
+        th::ms::fetch(read_game, state + th::kManager, at);
+    if (at)
+        scene_manager.store(at);
+    return scene_manager.load();
+}
+
+const char *scene_name() { return node.load() ? "Team HQ" : start_node.load() ? "The start screen" : "The front end"; }
 
 using GameLogText = size_t (*)(char *, size_t);
 
@@ -94,6 +128,20 @@ void team_hq_setup()
     if (done)
         return;
     done = true;
+    bool all = true;
+    for (const th::Pattern &p : th::kCarPatterns)
+        all = matches_once(p) && all;
+    cars_on.store(all);
+    decals_on.store(matches_once(th::kDecalPattern));
+    bool scene = matches_once(sc::kUpdatePattern);
+    scene = matches_once(sc::kStateTestPattern) && scene;
+    if (scene) {
+        scene_copy = {game_image(), matches_once(sc::kCameraPattern), all, decals_on.load(), matches_once(sc::kBakePattern)};
+        scene_on.store(true);
+        swofty::log("[stall] scene change: a report when one stays pending %llu s, and a line when it then gets through",
+                    (unsigned long long)(sc::kPendingMs / 1000));
+    } else
+        swofty::log("[stall] scene change: not available on this copy");
     for (const th::Pattern &p : th::kPatterns) {
         uintptr_t at = 0;
         int hits = swofty::api->scan(".xtls", p.bytes, &at);
@@ -107,11 +155,6 @@ void team_hq_setup()
     if (runtime::proven(PARTS_GATE))
         image = game_image();
     resolved.store(true);
-    bool all = true;
-    for (const th::Pattern &p : th::kCarPatterns)
-        all = matches_once(p) && all;
-    cars_on.store(all);
-    decals_on.store(matches_once(th::kDecalPattern));
     if (!all)
         swofty::log("[stall] team hq: the load-stall report leaves out the front end cars");
     swofty::log("[stall] team hq: a load-stall report in StateCareerHQWorld Entering names what its enter step waits on");
@@ -130,6 +173,8 @@ void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state)
             since.compare_exchange_strong(none, now);
         }
     }
+    if (hash == th::ms::kStateFtue)
+        start_node.store(to == 1 || to == 2 ? state : 0, std::memory_order_relaxed);
     char line[192];
     bool say;
     {
@@ -138,6 +183,51 @@ void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state)
     }
     if (say)
         swofty::log("%s", line);
+}
+
+void team_hq_game_line(const char *line)
+{
+    if (!sc::Missing::names_one(line))
+        return;
+    std::lock_guard<std::mutex> g(missing_lock);
+    missing.line(line);
+}
+
+bool scene_change_due(bool in_session, char *why, size_t cap, int &index, int &max)
+{
+    if (!scene_on.load())
+        return false;
+    if (in_session) {
+        scene_wait.reset();
+        std::lock_guard<std::mutex> g(missing_lock);
+        missing.clear();
+        return false;
+    }
+    sc::read_look(read_game, find_manager(), scene_copy, poll_look);
+    uint64_t now = GetTickCount64();
+    const sc::Result result = scene_wait.look(poll_look, scene_copy, scene_name(), now);
+    if (result == sc::Result::passed) {
+        char line[sc::kLineMax];
+        scene_wait.passed_line(line, sizeof line);
+        swofty::log("%s", line);
+    }
+    if (poll_look.read && !poll_look.change) {
+        std::lock_guard<std::mutex> g(missing_lock);
+        missing.clear();
+    }
+    if (result != sc::Result::report ||
+        !sc::summary(poll_look, scene_name(), missing_now(), scene_wait.pending(now), scene_line, sizeof scene_line))
+        return false;
+    std::snprintf(why, cap, "%s", scene_line);
+    index = scene_wait.index();
+    max = sc::kReportsPerChange;
+    return true;
+}
+
+void scene_change_taken()
+{
+    scene_wait.taken(GetTickCount64());
+    swofty::log("[stall] %s", scene_line);
 }
 
 size_t decal_steps_text(char *out, size_t cap)
@@ -167,14 +257,24 @@ void team_hq_poll()
 
 size_t team_hq_report(char *out, size_t cap)
 {
+    size_t n = 0;
+    if (scene_on.load())
+        sc::read_look(read_game, find_manager(), scene_copy, report_look);
+    char line[sc::kLineMax];
+    if (scene_on.load() && sc::summary(report_look, scene_name(), missing_now(), 0, line, sizeof line)) {
+        int put = std::snprintf(out, cap, "\n%s\n", line);
+        n = put < 0 ? 0 : size_t(put) >= cap ? cap - 1 : size_t(put);
+    }
+    if (n + 1 < cap)
+        n += sc::text(report_look, scene_copy, out + n, cap - n);
     uint64_t state = node.load(), at = since.load();
-    if (!state || !at)
-        return 0;
+    if (!state || !at || n + 1 >= cap)
+        return n;
     bool on = resolved.load();
     snapshot = th::Snapshot{};
     if (on)
         th::capture(read_game, state, worlds.load(), snapshot, image);
-    size_t n = th::text(snapshot, GetTickCount64() - at, on ? nullptr : why, out, cap);
+    n += th::text(snapshot, GetTickCount64() - at, on ? nullptr : why, out + n, cap - n);
     uint64_t manager = 0;
     if (cars_on.load() && snapshot.read && n + 1 < cap && th::ms::fetch(read_game, state + th::kManager, manager)) {
         th::read_cars(read_game, manager, decals_on.load(), snapshot.image, cars);
