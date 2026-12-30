@@ -1046,6 +1046,7 @@ function defaultCollapse() {
 }
 
 function renderTree() {
+  const top = treeEl.scrollTop;
   treeEl.textContent = '';
   if (!S.model) return;
   const q = $('#tree-filter').value.trim().toLowerCase();
@@ -1079,6 +1080,7 @@ function renderTree() {
   };
   for (const sc of S.model.scenes) add(sc.root);
   treeEl.append(frag);
+  treeEl.scrollTop = top;
   syncTreeClasses(false);
 }
 
@@ -1857,6 +1859,7 @@ function startDoc(m) {
   S.lastExport = null;
   S.els = m.elements;
   defaultCollapse();
+  treeEl.scrollTop = 0;
   setModel(m);
   $('#empty').hidden = true;
   renderTitle();
