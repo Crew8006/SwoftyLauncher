@@ -418,10 +418,14 @@ def regen_guids(obj, path):
 
 
 def apply_ops(doc, ops):
+    if not isinstance(ops, list):
+        raise ValueError('edits must be a JSON list')
     touched = set()
     results = []
     for i, op in enumerate(ops):
         try:
+            if not isinstance(op, dict):
+                raise ValueError('edit must be a JSON object')
             results.append(apply_op(doc, op, touched))
         except (KeyError, ValueError, TypeError) as ex:
             raise OpError(i, str(ex).strip("'\""))
