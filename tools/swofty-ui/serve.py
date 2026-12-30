@@ -316,12 +316,20 @@ class Handler(BaseHTTPRequestHandler):
     def api_apply(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        if not req.get('doc'):
+            raise ValueError('need doc')
         d, doc, results = self.app.replay(req.get('doc'), req.get('ops'))
         self.send(200, self.app.model(req['doc'], doc, d['origin'], results))
 
     def api_export(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        if not req.get('doc'):
+            raise ValueError('need doc')
         d, doc, _results = self.app.replay(req.get('doc'), req.get('ops'))
         source = d['data']
         component_ids = [sc.name for sc in I.Idf(source).scenes]
