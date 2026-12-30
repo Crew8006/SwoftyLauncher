@@ -1851,6 +1851,7 @@ function startDoc(m) {
   const hash = m.origin.kind === 'erp' ? '#scene=' + encodeURIComponent(shortPath(m.origin.eaid))
     : m.origin.kind === 'file' ? '#file=' + encodeURIComponent(m.origin.file) : '';
   if (hash && location.hash !== hash) history.pushState(null, '', hash);
+  else if (!hash && location.hash) history.pushState(null, '', location.pathname + location.search);
   document.title = `${baseName(m.origin.label)} · Swofty UI`;
 }
 
