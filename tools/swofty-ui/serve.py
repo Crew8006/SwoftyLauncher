@@ -50,6 +50,9 @@ class Forbidden(Exception):
 
 
 class Docs:
+    MAX_COUNT = 8
+    MAX_BYTES = 128 * 1024 * 1024
+
     def __init__(self):
         self.items = {}
         self.lock = threading.Lock()
@@ -57,12 +60,20 @@ class Docs:
     def add(self, data, origin):
         doc_id = hashlib.sha1(data).hexdigest()[:16]
         with self.lock:
+            self.items.pop(doc_id, None)
             self.items[doc_id] = {'data': data, 'origin': origin}
+            while len(self.items) > self.MAX_COUNT or (
+                    len(self.items) > 1 and sum(len(d['data']) for d in self.items.values()) > self.MAX_BYTES):
+                self.items.pop(next(iter(self.items)))
         return doc_id
 
     def get(self, doc_id):
         with self.lock:
-            return self.items.get(doc_id)
+            item = self.items.get(doc_id)
+            if item is not None:
+                self.items.pop(doc_id)
+                self.items[doc_id] = item
+            return item
 
 
 class App:
@@ -100,11 +111,14 @@ class App:
             raise ValueError(f'not a readable .idf: {ex}')
         origin = self.identify(data, origin)
         doc_id = self.docs.add(data, origin)
-        return self.model(doc_id, doc, origin)
+        return self.model(doc_id, doc, origin, size=len(data))
 
-    def model(self, doc_id, doc, origin, results=None):
+    def model(self, doc_id, doc, origin, results=None, size=None):
         m = S.build_model(doc, self.xrefs, origin.get('erp'), origin.get('eaid'))
-        m.update(doc=doc_id, origin=origin, size=len(self.docs.get(doc_id)['data']))
+        if size is None:
+            d = self.docs.get(doc_id)
+            size = len(d['data']) if d else None
+        m.update(doc=doc_id, origin=origin, size=size)
         if results is not None:
             m['results'] = results
         return m
@@ -326,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
         if not req.get('doc'):
             raise ValueError('need doc')
         d, doc, results = self.app.replay(req.get('doc'), req.get('ops'))
-        self.send(200, self.app.model(req['doc'], doc, d['origin'], results))
+        self.send(200, self.app.model(req['doc'], doc, d['origin'], results, size=len(d['data'])))
 
     def api_export(self, method, q):
         self.require_post(method)
