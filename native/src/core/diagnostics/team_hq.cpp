@@ -1,7 +1,9 @@
 #include "core/diagnostics/load_stall_logic.hpp"
+#include "core/diagnostics/perf/sysmem.hpp"
 #include "core/diagnostics/scene_change_logic.hpp"
 #include "core/diagnostics/team_hq_cars_logic.hpp"
 #include "core/diagnostics/team_hq_logic.hpp"
+#include "core/diagnostics/team_hq_waiting_logic.hpp"
 #include "core/runtime/build.hpp"
 #include "core/runtime/guarded_copy.hpp"
 #include "core/runtime/runtime.hpp"
@@ -12,6 +14,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstring>
 #include <mutex>
 
 // The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq_logic.hpp), and the
@@ -43,6 +46,10 @@ constinit th::Image image{};
 constinit std::atomic<bool> cars_on{false};
 constinit std::atomic<bool> decals_on{false};
 constinit th::Cars cars;
+constinit std::atomic<bool> waiting_on{false};
+constinit std::atomic<bool> waiting_off{false};
+// The report's alone, as `cars` is.
+th::Waiting waiting;
 
 constinit std::mutex missing_lock;
 constinit sc::Missing missing{};
@@ -73,6 +80,14 @@ sc::Missing missing_now()
     return missing;
 }
 
+// SWOFTY_STALL_HQ_CARS=0 leaves out what waiting cars wait on, the waiting asset group sets and the memory line.
+bool env_off(const char *name)
+{
+    char v[8] = {};
+    DWORD n = GetEnvironmentVariableA(name, v, sizeof v);
+    return n && n < sizeof v && (!strcmp(v, "0") || !strcmp(v, "off"));
+}
+
 bool matches_once(const th::Pattern &p)
 {
     uintptr_t at = 0;
@@ -80,6 +95,42 @@ bool matches_once(const th::Pattern &p)
     if (hits != 1 || !at)
         swofty::log("[stall] team hq: %s matched %d time(s) on this build", p.what, hits);
     return hits == 1 && at;
+}
+
+// Only calls that take no lock a stalled thread may hold: no DXGI or loader call, and video memory as last sampled.
+th::MemoryNow memory_now()
+{
+    th::MemoryNow m;
+    MEMORYSTATUSEX s{};
+    s.dwLength = sizeof s;
+    if (GlobalMemoryStatusEx(&s)) {
+        m.system = true;
+        m.commit_limit = s.ullTotalPageFile, m.commit_free = s.ullAvailPageFile;
+        m.ram_total = s.ullTotalPhys, m.ram_free = s.ullAvailPhys;
+    }
+    perf::sysmem::Video v;
+    if (perf::sysmem::last_video(v)) {
+        m.video = true;
+        m.video_used = v.used, m.video_budget = v.budget;
+        m.video_age_s = (GetTickCount64() - v.at_ms) / 1000;
+    }
+    return m;
+}
+
+// NtQueryEvent reads an event's type and state and takes nothing; it fails on a handle that names something else.
+using QueryEventFn = LONG(WINAPI *)(HANDLE, int, void *, ULONG, ULONG *);
+constinit std::atomic<QueryEventFn> query_event{nullptr};
+
+int event_state(uint64_t handle)
+{
+    struct {
+        ULONG type;
+        LONG state;
+    } info{};
+    const QueryEventFn query = query_event.load();
+    if (!query || query(reinterpret_cast<HANDLE>(uintptr_t(handle)), 0, &info, sizeof info, nullptr) < 0)
+        return -1;
+    return sc::event_code(info.type == 1, info.state != 0);
 }
 
 // The front end's scene manager, which the start page's and Team HQ's states hold; kept once seen.
@@ -136,13 +187,35 @@ void team_hq_setup()
         all = matches_once(p) && all;
     cars_on.store(all);
     decals_on.store(matches_once(th::kDecalPattern));
+    waiting_off.store(env_off("SWOFTY_STALL_HQ_CARS"));
+    if (!waiting_off.load()) {
+        bool wait = true;
+        for (const th::Pattern &p : th::kWaitPatterns)
+            wait = matches_once(p) && wait;
+        waiting_on.store(wait);
+    }
     bool scene = matches_once(sc::kUpdatePattern);
     scene = matches_once(sc::kStateTestPattern) && scene;
     if (scene) {
         bool job = true;
         for (const th::Pattern &p : sc::kJobPatterns)
             job = matches_once(p) && job;
-        scene_copy = {game_image(), matches_once(sc::kCameraPattern), all, decals_on.load(), matches_once(sc::kBakePattern), job};
+        const bool wanted = job && !env_off("SWOFTY_STALL_HQ_CARS");
+        bool ticket = wanted;
+        if (ticket)
+            for (const th::Pattern &p : sc::kTicketPatterns)
+                ticket = matches_once(p) && ticket;
+        scene_copy = {game_image(),
+                      matches_once(sc::kCameraPattern),
+                      all,
+                      decals_on.load(),
+                      matches_once(sc::kBakePattern),
+                      job,
+                      ticket,
+                      wanted && !ticket};
+        if (ticket)
+            if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
+                query_event.store(reinterpret_cast<QueryEventFn>(reinterpret_cast<void *>(GetProcAddress(nt, "NtQueryEvent"))));
         scene_on.store(true);
         swofty::log("[stall] scene change: a report when one stays pending %llu s, and a line when it then gets through",
                     (unsigned long long)(sc::kPendingMs / 1000));
@@ -272,6 +345,7 @@ size_t team_hq_report(char *out, size_t cap)
         sc::add_counts(report_look, [bakes](uint32_t vehicle, uint32_t &skipped, uint32_t &errors) {
             return bakes(vehicle, &skipped, &errors) != 0;
         });
+    sc::add_events(report_look, event_state);
     char line[sc::kLineMax];
     if (scene_on.load() && sc::summary(report_look, scene_name(), missing_now(), 0, line, sizeof line)) {
         int put = std::snprintf(out, cap, "\n%s\n", line);
@@ -292,6 +366,14 @@ size_t team_hq_report(char *out, size_t cap)
         th::read_cars(read_game, manager, decals_on.load(), snapshot.image, cars);
         if (cars.read || cars.got)
             n += th::cars_text(cars, snapshot.image, out + n, cap - n);
+        if (!waiting_off.load() && n + 1 < cap)
+            n += th::waiting_report(read_game, cars, waiting_on.load(), waiting, out + n, cap - n);
+    }
+    if (!waiting_off.load()) {
+        if (n + 1 < cap)
+            n += runtime::cutscene_sets_report(out + n, cap - n);
+        if (n + 1 < cap)
+            n += th::memory_text(memory_now(), out + n, cap - n);
     }
     if (n + 1 < cap)
         n += game_log_text(out + n, cap - n);

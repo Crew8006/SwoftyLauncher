@@ -426,9 +426,13 @@ void physics_ops_tick();
 void boot_route_setup();
 // The load-stall report's Team HQ scene section and the career states' long Entering lines (team_hq.cpp).
 void team_hq_setup();
+// Says whether this build has the ring wait the load-stall report's thread samples print (stall_report.cpp).
+void stall_ring_setup();
 void team_hq_flow(uint32_t hash, uint32_t to, const char *name, uint64_t state);
 void team_hq_poll();
 size_t team_hq_report(char *out, size_t cap);
+// The asset group sets cutscenes still wait for, with their age (cutscene_wait.cpp).
+size_t cutscene_sets_report(char *out, size_t cap);
 // A game log line, kept where it names an asset group not found. Any thread.
 void team_hq_game_line(const char *line);
 // The load-stall watchdog's thread only: a front end scene change pending too long (scene_change_logic.hpp). due logs
