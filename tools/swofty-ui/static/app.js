@@ -1802,7 +1802,7 @@ function loadPrefs() {
 
 function originKey(o) {
   if (!o) return null;
-  if (o.kind === 'erp') return 'erp:' + o.eaid;
+  if (o.kind === 'erp') return 'erp:' + o.eaid + (o.erp ? '|' + o.erp : '');
   if (o.kind === 'file') return 'file:' + o.file;
   return 'upload:' + S.doc;
 }
