@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::game_folder::baseline::{Baseline, DepotHashes, FileRecord, Objects};
+use crate::game_folder::journal::Journal;
 use crate::install::{Conflict, Drift, Game, Installer, RolledBack};
 use crate::{Error, Result, io_err, read_json, write_json};
 
@@ -105,6 +106,15 @@ pub(crate) fn release_owner(data: &Path, game: &Path) -> Result<()> {
 /// The data folder [`OWNER_FILE`] names, when it is another one that is still there.
 pub(crate) fn foreign_owner(data: &Path, game: &Path) -> Option<PathBuf> {
     owner(game).filter(|o| !same_dir(o, data) && lock_path(o).is_file())
+}
+
+/// Another copy of F1 25 whose [`OWNER_FILE`] still names `data`: what was placed there was never rolled back.
+pub fn claimed_copy(data: &Path, game: &Path) -> Option<PathBuf> {
+    let config = crate::store::Store::new(data.to_path_buf()).config();
+    crate::games::f1_25::copies(&config)
+        .into_iter()
+        .map(|copy| copy.dir)
+        .find(|dir| !same_dir(dir, game) && owner(dir).is_some_and(|o| same_dir(&o, data)))
 }
 
 /// Refused while [`foreign_owner`] holds its session lock.
@@ -204,6 +214,7 @@ impl Recovered {
 /// `sessions/orphaned-logs`). Holding `lock` proves no session is live.
 pub fn recover(lock: &SessionLock, data: &Path, game: &Game, scope: Scope) -> Result<Recovered> {
     let _ = lock;
+    Journal::remove_temporaries(data).ok();
     let mut r = Recovered::default();
     match relocate_offline(data, &game.dir) {
         Ok(note) => {
@@ -445,6 +456,7 @@ pub fn restore_locked_with(
     steam: &dyn DepotHashes,
 ) -> Result<Restored> {
     refuse_foreign_session(data, &game.dir)?;
+    Journal::remove_temporaries(data).ok();
     let mut out = Restored::default();
     out.notes.extend(relocate_offline(data, &game.dir)?);
     if let Some(notes) = crate::offline::restore_pending(data, &game.dir)? {
@@ -466,6 +478,10 @@ pub fn restore_locked_with(
         Blocked::clear(data)?;
     }
     let (left, aside) = Installer::new(data, game).restore_setting_aside()?;
+    // A damaged journal names no game folder, so it stays while another copy may be the one it is of.
+    if left.is_empty() && Journal::any_damaged(data)? && claimed_copy(data, &game.dir).is_none() {
+        Journal::retire_damaged(data)?;
+    }
     out.left = left;
     out.set_aside.extend(aside);
     Ok(out)

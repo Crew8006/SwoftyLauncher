@@ -101,6 +101,54 @@ impl Journal {
         Ok(out)
     }
 
+    /// Where [`Journal::retire_leftovers`] keeps what it takes out of [`Journal::dir`].
+    pub fn retired_dir(data: &Path) -> PathBuf {
+        data.join("state/journal-damaged")
+    }
+
+    /// Deletes the temporary files that journal writes which stopped left behind. Only under the session lock,
+    /// which every writer of a journal holds. No such file is the only record of a change: an install writes
+    /// its journal, with every step, under the journal's own name before it changes a game file.
+    pub fn remove_temporaries(data: &Path) -> Result<()> {
+        for path in Self::others(data)? {
+            if path.extension().is_some_and(|x| x == "tmp") {
+                std::fs::remove_file(&path).map_err(io_err(&path))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The files in the journal folder that are no journal.
+    fn others(data: &Path) -> Result<Vec<PathBuf>> {
+        let dir = Self::dir(data);
+        let entries = match std::fs::read_dir(&dir) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            r => r.map_err(io_err(&dir))?,
+        };
+        let mut others = Vec::new();
+        for entry in entries {
+            let path = entry.map_err(io_err(&dir))?.path();
+            if path.is_file() && path.extension().is_none_or(|x| x != "json") {
+                others.push(path);
+            }
+        }
+        Ok(others)
+    }
+
+    /// Moves the damaged and unreadable copies in the journal folder to [`Journal::retired_dir`]. Only for after
+    /// a restore that left nothing: until then such a copy says that something may still be applied, and keeps
+    /// old backups from going.
+    pub fn retire_damaged(data: &Path) -> Result<()> {
+        let to = Self::retired_dir(data);
+        for path in Self::others(data)? {
+            if path.extension().is_none_or(|x| x != "tmp") {
+                std::fs::create_dir_all(&to).map_err(io_err(&to))?;
+                crate::move_file(&path, &to.join(path.file_name().expect("a listed file")))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether a journal was damaged or unreadable and set aside, now or in an earlier start.
     pub fn any_damaged(data: &Path) -> Result<bool> {
         let dir = Self::dir(data);
