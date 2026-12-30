@@ -1779,6 +1779,11 @@ window.addEventListener('keydown', (ev) => {
   if (arrows[ev.key] && S.sel) { ev.preventDefault(); nudge(...arrows[ev.key]); }
 });
 
+// A button clicked with the mouse gives focus back, so the next space pans instead of pressing it again.
+window.addEventListener('click', (ev) => {
+  if (ev.detail > 0) ev.target.closest('button')?.blur();
+}, true);
+
 window.addEventListener('keyup', (ev) => {
   if (ev.key === ' ') { S.space = false; cv.className = ''; }
 });
