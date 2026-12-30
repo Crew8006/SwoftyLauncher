@@ -114,7 +114,7 @@ class ErpCatalog:
         names = self.material_names.get(base) or []
         if prefer:
             for n in names:
-                if prefer in self.locate(n)[1:]:
+                if prefer in self.locate(n):
                     return n
         return names[0] if names else None
 
