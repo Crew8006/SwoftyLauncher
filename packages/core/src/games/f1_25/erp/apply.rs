@@ -120,6 +120,7 @@ impl ErpBuild<'_> {
                 "{erp}: {resource} was already written by {earlier}; the add-resource from {origin} replaces it"
             ));
         }
+        self.keep_earlier(op, origin)?;
         let whole = whole_write(op).filter(|(_, r)| crate::ui::merge::Kind::of(r).is_some());
         let before = match whole {
             Some((erp, resource)) if self.merge_ui => self.earlier_whole(erp, resource, origin)?,
@@ -208,6 +209,14 @@ impl ErpBuild<'_> {
             // Appending replaces nothing an earlier addon wrote.
             ErpOp::AddMipmaps { .. } | ErpOp::Overlay { .. } | ErpOp::AppendSlices { .. } => None,
         };
+        if matches!(op, ErpOp::AddMipmaps { .. }) {
+            for (target, path) in &self.mipmaps {
+                let layers = self.mipmap_layers.entry(target.clone()).or_default();
+                if layers.last().is_none_or(|(_, last)| last != path) {
+                    layers.push((origin.to_owned(), path.clone()));
+                }
+            }
+        }
         if let Some((erp, name)) = written {
             self.fit_ui(erp, name, origin)?;
             self.writers

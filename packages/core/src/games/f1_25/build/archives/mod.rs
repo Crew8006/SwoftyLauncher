@@ -18,7 +18,7 @@ pub(super) use self::warnings::{
 
 use self::merges::{contested_in, keep_menus, record_merge, ui_merge_notes};
 use self::puts::{ArchivePut, after_puts, archive_puts};
-use self::warnings::{duplicate_entry, missing_resource};
+use self::warnings::{duplicate_entry, incomplete_texture, missing_resource};
 use super::failure::while_doing;
 use super::inputs::Inputs;
 use super::{Built, Pipeline, source_dir};
@@ -166,7 +166,15 @@ impl Pipeline<'_, '_> {
             self.apply_erp_ops(&mut erps, &erp_ops, &puts, &base)
         })?;
         crate::diagnostics::phases::time_part("build.apply.checks", || {
-            self.check_archives(&mut erps, &erp_ops, inputs, ers_maps, menu_kept)
+            self.check_archives(
+                &mut erps,
+                &erp_ops,
+                inputs,
+                ers_maps,
+                menu_kept,
+                &applied.prebuilt,
+                &puts,
+            )
         })?;
         archives.mipmaps = erps.take_mipmaps();
         let resized = crate::diagnostics::phases::time_part("build.apply.write", || {
@@ -428,6 +436,7 @@ impl Pipeline<'_, '_> {
     /// The checks and repairs over the archives as the ops left them: wheel positions, the tracks' ERS
     /// settings in other addons' handling files, the track menus kept, UI rules, texture arrays and
     /// textures, and stale size headers, which fail the build when they cannot be fixed.
+    #[allow(clippy::too_many_arguments)]
     fn check_archives(
         &mut self,
         erps: &mut ErpBuild,
@@ -435,6 +444,8 @@ impl Pipeline<'_, '_> {
         inputs: &Inputs,
         ers_maps: &[ErsMap],
         menu_kept: &Kept,
+        prebuilt: &[Prebuilt],
+        puts: &Puts,
     ) -> Result<()> {
         let run = self.run;
         let name = |origin: &str| run.origin_name(origin);
@@ -484,6 +495,25 @@ impl Pipeline<'_, '_> {
         for line in crate::diagnostics::phases::time_part("build.check.arrays", || erps.cohere_arrays())? {
             built.lines.push(format!("erp: {line}"));
         }
+        let left_out = erps.drop_short_textures()?;
+        for left in &left_out {
+            let instead = match &left.instead {
+                Some(origin) => Some(name(origin)),
+                None => match prebuilt_with(prebuilt, &left.erp, &left.resource)? {
+                    Some(origin) => Some(name(origin)),
+                    None => puts.get(&left.erp).map(|p| name(&p.origin.to_string())),
+                },
+            };
+            built
+                .warnings
+                .push(incomplete_texture(&name(&left.origin), left, instead.as_deref()));
+        }
+        crate::content::texture_scan::save_built(
+            &built.overlay,
+            &left_out,
+            &|id| run.name(id),
+            erps.short_written(),
+        );
         for (severity, w) in
             crate::diagnostics::phases::time_part("build.check.textures", || erps.check_textures(&blamed))
         {
@@ -645,6 +675,7 @@ pub(super) fn overlay_loads_whole(
             wrong.real
         )),
         None if menus => Err("it carries the track menu pictures".to_owned()),
+        None if holds_unfit(&file, path)? => Err("it holds an incomplete texture".to_owned()),
         None if targets.iter().any(|t| !crate::erp::served_at_runtime(t)) => {
             Err("the in-game loader patches only archives under 2025_asset_groups".to_owned())
         }
@@ -660,6 +691,31 @@ pub(super) fn overlay_loads_whole(
         }
         None => overlay_fits(path, targets, base)?,
     })
+}
+
+/// The origin of the highest ready overlay archive that has `resource` for `erp`: the game reads it where the
+/// build writes none of its own.
+fn prebuilt_with<'a>(prebuilt: &'a [Prebuilt], erp: &str, resource: &str) -> Result<Option<&'a str>> {
+    for p in prebuilt.iter().rev().filter(|p| p.erps.iter().any(|e| e == erp)) {
+        if crate::erp::overlay_names(&p.path)?.iter().any(|n| n == resource) {
+            return Ok(Some(&p.origin));
+        }
+    }
+    Ok(None)
+}
+
+fn holds_unfit(file: &swofty_formats::erp::ErpFile, path: &Path) -> Result<bool> {
+    let mut data = std::fs::File::open(path).map_err(crate::io_err(path))?;
+    for r in file.erp.resources.iter().filter(|r| r.kind() == "GfxSurfaceRes") {
+        let Some(pixels) = r.fragments.get(1) else {
+            continue;
+        };
+        let head = file.fragment_data(&mut data, r, 0)?;
+        if crate::content::texture_check::unfit(&head, pixels.size).is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The resources in `list`, grouped by the origin that wrote them, in the order the origins first come.
