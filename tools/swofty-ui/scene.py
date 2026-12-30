@@ -145,7 +145,7 @@ def local_box(e):
 def ref_info(e, scene_for_id):
     if e.type != 'eXRef':
         return None
-    path = e.file_ref if isinstance(e.file_ref, str) else None
+    path = e.file_ref if isinstance(e.file_ref, str) and e.file_ref else None
     xid = e.xref
     path_id = I.component_id(path) if path else None
     if xid is None:
