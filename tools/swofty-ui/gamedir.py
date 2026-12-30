@@ -128,7 +128,7 @@ def steam_roots():
         real = _real(p)
         if os.path.isdir(os.path.join(p, 'steamapps')) and real not in seen:
             keep.append(p)
-        seen.add(real)
+            seen.add(real)
     return keep
 
 
