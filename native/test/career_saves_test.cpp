@@ -7,6 +7,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <fstream>
 #include <map>
 #include <set>
 #include <vector>
@@ -595,20 +597,55 @@ static void calendar_walk()
         std::memcpy(&v, &it->second, sizeof v);
         return true;
     };
-    mem[0x1000 + 0x410] = 0x2000, mem[0x1000 + 0x418] = 0x2080, mem[0x1000 + 0x428] = 0;
-    mem[0x2000 + 0x40] = 0x3000, mem[0x2000 + 0x48] = 0x30c8;
-    mem[0x2000 + 0x60] = 0x4000, mem[0x2000 + 0x68] = 0x40d8;
+    // The walk takes nothing below the first 64 KB for a pointer.
+    constexpr uintptr_t B = 0x100000;
+    constexpr uintptr_t COMPONENT = B + 0x1000, SEASON = B + 0x2000;
+    mem[COMPONENT + 0x410] = SEASON, mem[COMPONENT + 0x418] = SEASON + 0x80, mem[COMPONENT + 0x428] = 0;
+    mem[SEASON + 0x40] = B + 0x3000, mem[SEASON + 0x48] = B + 0x30c8;
+    mem[SEASON + 0x60] = B + 0x4000, mem[SEASON + 0x68] = B + 0x40d8;
     auto calendar = [&](uintptr_t at, uintptr_t slots, uint16_t id, uint8_t type, uintptr_t node) {
         mem[at + 0x50] = slots, mem[at + 0x58] = slots + 0x10;
         mem[slots + 0x8] = node, mem[node + 0x10] = node + 0x100;
         mem[node + 0x100 + 0x10] = type, mem[node + 0x100 + 0x8] = id;
     };
-    calendar(0x3000, 0x5000, 201, 0x0a, 0x6000);
-    calendar(0x4000, 0x7000, 210, 0x0a, 0x8000);
-    expect(cn::weekend_ids(0x1000, read) == std::set<uint16_t>{201, 210}, "driver and team calendars give their weekends");
-    mem[0x8000 + 0x110] = 0x0c;
-    expect(cn::weekend_ids(0x1000, read) == std::set<uint16_t>{201}, "a season break is not a race date");
-    expect(cn::weekend_ids(0, read).empty(), "no schedule component, nothing");
+    calendar(B + 0x3000, B + 0x5000, 201, 0x0a, B + 0x6000);
+    calendar(B + 0x4000, B + 0x7000, 210, 0x0a, B + 0x8000);
+    auto ids = [&] { return cn::weekend_ids(COMPONENT, read); };
+    auto whole = [&] { expect(ids() == std::set<uint16_t>{201, 210}, "driver and team calendars give their weekends"); };
+    whole();
+    mem[B + 0x8000 + 0x10] = B + 0x9000;
+    expect(!ids(), "a Def that does not read gives no calendar at all, not the rest of it");
+    mem[B + 0x8000 + 0x10] = B + 0x8100;
+    whole();
+    mem[B + 0x8000 + 0x10] = 0x643b08b6, mem[0x643b08b6 + 0x10] = 0x0a, mem[0x643b08b6 + 0x8] = 7;
+    expect(!ids(), "nor does a misaligned one that reads");
+    mem[B + 0x8000 + 0x10] = B + 0x8100;
+    whole();
+    mem[SEASON + 0x68] = B + 0x40d9;
+    expect(!ids(), "nor does a list that is not whole records");
+    mem[SEASON + 0x68] = B + 0x40d8;
+    whole();
+    mem[B + 0x8100 + 0x10] = 0x0c;
+    expect(ids() == std::set<uint16_t>{201}, "a season break is not a race date");
+    expect(cn::weekend_ids(0, read) == std::set<uint16_t>{}, "no schedule component, nothing");
+    expect(cn::may_remove(10, 10) && cn::may_remove(11, 10), "a calendar with a weekend for every round may end a need");
+    expect(!cn::may_remove(9, 10) && !cn::may_remove(1, 0), "a partly built one, or unknown rounds, may only add");
+}
+
+// The crash of report 11440 was a calendar read on a save worker. The handler needs the game to run, so this reads its
+// source.
+static void saving_reads_no_calendar()
+{
+    std::ifstream file("../src/core/career/career_saves.cpp");
+    std::string source{std::istreambuf_iterator<char>(file), {}};
+    auto body = [&](const char *head) {
+        size_t from = source.find(head);
+        return from == std::string::npos ? std::string() : source.substr(from, source.find("\n}\n", from) - from);
+    };
+    expect(!source.empty(), "career_saves.cpp is there to read");
+    std::string saving = body("void career_saves_saving()"), loaded = body("int on_loaded(");
+    expect(loaded.find("calendar_owners()") != std::string::npos, "a career's calendar is read when it loads");
+    expect(!saving.empty() && saving.find("calendar_") == std::string::npos, "and not while it saves");
 }
 
 int main()
@@ -622,6 +659,7 @@ int main()
     sdk_over_fake();
     calendar_needs();
     calendar_walk();
+    saving_reads_no_calendar();
     printf("career saves: %d failed\n", fails);
     return fails ? 1 : 0;
 }
