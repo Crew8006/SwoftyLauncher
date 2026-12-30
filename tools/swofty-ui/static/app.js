@@ -1836,6 +1836,7 @@ function offerRestore() {
 /* ---------- opening scenes ---------- */
 
 function startDoc(m) {
+  S.applySeq++;
   S.doc = m.doc;
   S.origin = m.origin;
   S.ops = [];
