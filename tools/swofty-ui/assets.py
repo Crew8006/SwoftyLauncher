@@ -139,7 +139,7 @@ class AssetResolver:
             m['textures'] = [self.texture_image(t, rel) for t in m['textures']]
             m['textures'] = [t for t in m['textures'] if t]
             return m
-        return self._cached(('mat', path), load)
+        return self._cached(('mat', path, prefer), load)
 
     def texture_image(self, tif, prefer=None):
         if tif.endswith('.image'):
@@ -151,7 +151,7 @@ class AssetResolver:
         return next((s for s in _strings(srv) if s.endswith('.image')), tif + '.image')
 
     def matbind(self, path, prefer=None):
-        return self._cached(('emb', path), lambda: parse_matbind(self._read(path, 0, prefer)[1]))
+        return self._cached(('emb', path, prefer), lambda: parse_matbind(self._read(path, 0, prefer)[1]))
 
     def resolve_slot(self, materialid, slot, prefer=None):
         binds = self.matbind(materialid, prefer) if materialid else {}
@@ -204,7 +204,7 @@ class AssetResolver:
                 out['params'] = mat['params']
                 out['textures'] = mat['textures']
             return out
-        return self._cached(('geom', resourceid, materialid), load)
+        return self._cached(('geom', resourceid, materialid, prefer), load)
 
     def surface(self, image, prefer=None):
         def load():
@@ -212,7 +212,7 @@ class AssetResolver:
             info = parse_surface(hdr)
             info['erp'] = rel
             return info
-        return self._cached(('surf', image), load)
+        return self._cached(('surf', image, prefer), load)
 
     def surface_pixels(self, image, prefer=None):
         info = self.surface(image, prefer)
