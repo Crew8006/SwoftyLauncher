@@ -1189,11 +1189,15 @@ function kv(...pairs) {
 }
 
 function renderInspector() {
+  const top = insp.scrollTop;
+  const prev = insp.dataset.k || '';
   insp.textContent = '';
   const e = S.sel && E(S.sel);
   if (!e) {
     insp.append(h('p', { class: 'muted pad' }, S.model ? 'Select an element on the canvas or in the hierarchy. Drag to move; Ctrl+D clones; F fits.' : 'Open a scene to begin.'));
     if (S.model) insp.append(sceneInfo());
+    insp.dataset.k = '';
+    insp.scrollTop = 0;
     return;
   }
   const w = S.world.get(e.k);
@@ -1284,6 +1288,8 @@ function renderInspector() {
       h('button', { class: 'btn small', onclick: fitSelection }, 'Fit')),
     h('div', { class: 'hint' }, 'Clone copies the subtree as a new sibling, recomputes elementIds (djb2 of the dotted path), gives fresh guids and rebuilds nodeidlookup.')));
   }
+  insp.dataset.k = e.k;
+  insp.scrollTop = prev === e.k ? top : 0;
 }
 
 function refSection(e) {
