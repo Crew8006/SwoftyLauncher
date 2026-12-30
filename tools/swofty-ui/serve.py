@@ -419,7 +419,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def free_port(host, port):
-    for p in [port] + list(range(port + 1, port + 40)):
+    for p in [port] + list(range(port + 1, min(port + 40, 65536))):
+        if not 0 <= p <= 65535:
+            continue
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             if sys.platform == 'win32':
                 s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
