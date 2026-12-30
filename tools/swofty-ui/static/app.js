@@ -2023,7 +2023,7 @@ function choosePalette(i) {
 
 $('#palette-input').addEventListener('input', () => { pal.active = 0; renderPalette(); });
 $('#palette-input').addEventListener('keydown', (ev) => {
-  if (ev.key === 'ArrowDown') { pal.active = Math.min(pal.items.length - 1, pal.active + 1); syncPalette(); ev.preventDefault(); }
+  if (ev.key === 'ArrowDown') { pal.active = Math.max(0, Math.min(pal.items.length - 1, pal.active + 1)); syncPalette(); ev.preventDefault(); }
   if (ev.key === 'ArrowUp') { pal.active = Math.max(0, pal.active - 1); syncPalette(); ev.preventDefault(); }
   if (ev.key === 'Enter') { choosePalette(pal.active); ev.preventDefault(); }
 });
