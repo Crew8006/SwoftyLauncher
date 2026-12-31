@@ -1158,6 +1158,7 @@ function numInput(value, onCommit, opts = {}) {
   inp.dataset.orig = inp.value;
   const commit = () => {
     if (inp.value === inp.dataset.orig) return;
+    if (!inp.value.trim()) { inp.value = inp.dataset.orig; inp.classList.remove('bad', 'dirty'); return; }
     const v = Number(inp.value);
     if (!Number.isFinite(v)) { inp.classList.add('bad'); return; }
     inp.classList.remove('bad', 'dirty');
