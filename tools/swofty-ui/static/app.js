@@ -795,6 +795,10 @@ function drawGeom(p, vis) {
       ctx.globalAlpha = alpha;
       const img = tintedCanvas(tkey, t, col);
       fillMapped(scr, vis.uv, vis.idx, t.w, t.h, () => { ctx.fillStyle = patternOf(img); }, opts);
+    } else {
+      // A faint fill keeps the element visible while its texture loads, without hiding what is behind it.
+      ctx.globalAlpha = alpha;
+      fillMapped(scr, vis.uv, vis.idx, 1, 1, alpha >= 0.004 ? () => { ctx.fillStyle = cssColour(col, 0.15); } : null, opts);
     }
   } else if (sh === 'ui_circular_fill.nefx2') {
     const start = (prm.me_startAngle ?? 0) * Math.PI * 2 - Math.PI / 2;
