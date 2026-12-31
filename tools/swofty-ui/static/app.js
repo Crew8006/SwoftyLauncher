@@ -630,6 +630,7 @@ const NO_DRAW_SHADERS = new Set(['ui_mask_texture.nefx2', 'ui_font_sdf.nefx2', '
 const GRADIENT_SHADERS = new Set(['ui_gradient.nefx2', 'ui_colour_border_gradient.nefx2']);
 const patterns = new WeakMap();
 const texQueue = [];
+const texTries = new Map();
 let texActive = 0;
 let visLoading = false;
 let visRetry = 0;
@@ -944,9 +945,20 @@ function pumpTextures() {
         c.width = w;
         c.height = hh;
         c.getContext('2d').putImageData(new ImageData(px, w, hh), 0, 0);
+        texTries.delete(key);
         S.tex.set(key, { canvas: c, w, h: hh });
       })
-      .catch((err) => S.tex.set(key, { error: err.message }))
+      .catch((err) => {
+        S.tex.set(key, { error: err.message });
+        const tries = texTries.get(key) || 0;
+        if (tries < 3) {
+          texTries.set(key, tries + 1);
+          setTimeout(() => {
+            const cur = S.tex.get(key);
+            if (cur && cur.error) { S.tex.delete(key); queueRender(); }
+          }, 5000 * (tries + 1));
+        }
+      })
       .finally(() => { texActive--; pumpTextures(); queueRender(); });
   }
 }
