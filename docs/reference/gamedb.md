@@ -9,6 +9,7 @@
 | [Modding recipes](/reference/gamedb/recipes) | Editing values, adding rows, grid size, adding a track, checking a build |
 | [Race tables](/reference/gamedb/race-tables) | Penalties, safety car, red flag, damage, breakdowns, pit stops and tyre wear, with the stock values |
 | [Tools](/reference/gamedb/tools) | The formats crate, the launcher's database stage, the Python tools |
+| [Driver and AI tables](/reference/gamedb/driver-ai-tables) | Ratings, how they become driving, AI form in a race, practice runs and assists, with the stock values |
 | [Table catalogue](/reference/gamedb/catalogue) | Every table family with row counts and scope (generated) |
 | [Key schema](/reference/gamedb/schema) | Fields, types and examples for the main tables (generated) |
 | [Career money tables](/reference/gamedb/career-money-tables) | Start money, budgets, sponsor and contract money, team renown and driver recognition, with the stock values |
