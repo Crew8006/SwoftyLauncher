@@ -20,6 +20,9 @@ parts that changed, where it downloads a compressed one whole.
 """
 import json, os, shutil, sys, zipfile, zlib
 
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
+
 # The launcher fetches a smaller archive whole (MIN_SIZE in packages/core/src/catalog/delta/parts.rs).
 IN_PARTS_MIN = 4 << 20
 
@@ -176,6 +179,16 @@ def method(name, data):
     return zipfile.ZIP_DEFLATED
 
 
+@contextmanager
+def staged_zip(pkg):
+    """Publish a finished ZIP only after all entries and the central directory are written."""
+    with TemporaryDirectory(dir=os.path.dirname(pkg)) as stage:
+        pending = os.path.join(stage, 'package.zip')
+        with zipfile.ZipFile(pending, 'w') as archive:
+            yield archive
+        os.replace(pending, pkg)
+
+
 def main():
     args = sys.argv[1:]
     ext = 'zip' if '--zip' in args else 'swoftyaddon'
@@ -207,7 +220,7 @@ def main():
     names = collect(addon, rels)
     os.makedirs(out, exist_ok=True)
     pkg = os.path.join(out, f"{m['id']}.{ext}")
-    with zipfile.ZipFile(pkg, 'w') as z:
+    with staged_zip(pkg) as z:
         for name in names:
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16
