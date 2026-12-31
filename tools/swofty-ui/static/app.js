@@ -1574,13 +1574,15 @@ function updateStatus() {
   sb.textContent = '';
   if (!S.model) return;
   const m = S.model;
-  const sc = m.scenes[0] || {};
+  const paths = m.scenes.filter((s) => s.componentIdMatchesPath !== null && s.componentIdMatchesPath !== undefined);
+  const lookupOk = m.scenes.every((s) => s.lookupOk);
+  const pathOk = paths.some((s) => s.componentIdMatchesPath);
   const bits = [
     `${m.stats.elements} elements`,
     `${m.stats.xrefs} xref targets`,
     h('span', { class: m.stats.idBad ? 'bad' : 'ok' }, m.stats.idBad ? `${m.stats.idBad} elementId mismatch` : 'elementIds ✓'),
-    h('span', { class: sc.lookupOk ? 'ok' : 'bad' }, sc.lookupOk ? 'nodeidlookup ✓' : 'nodeidlookup ✗'),
-    sc.componentIdMatchesPath === null ? null : h('span', { class: sc.componentIdMatchesPath ? 'ok' : 'bad' }, sc.componentIdMatchesPath ? 'componentId ✓' : 'componentId ✗'),
+    h('span', { class: lookupOk ? 'ok' : 'bad' }, lookupOk ? 'nodeidlookup ✓' : 'nodeidlookup ✗'),
+    paths.length ? h('span', { class: pathOk ? 'ok' : 'bad' }, pathOk ? 'componentId ✓' : 'componentId ✗') : null,
     m.stats.refs ? h('span', { class: m.stats.refBad ? 'bad' : 'ok', title: 'The game finds a referenced scene by the xref id, not by fileRef' },
       m.stats.refBad ? `${m.stats.refBad} xref id ≠ fileRef` : 'xref ids ✓') : null,
     `${S.ops.length} edit(s)`,
