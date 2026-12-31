@@ -401,11 +401,16 @@ class Handler(BaseHTTPRequestHandler):
     def api_visuals(self, method, q):
         self.require_post(method)
         req = json.loads(self.body() or b'{}')
+        if not isinstance(req, dict):
+            raise ValueError('request must be a JSON object')
+        items = req.get('items', [])
+        if not isinstance(items, list) or not all(isinstance(it, dict) for it in items):
+            raise ValueError('items must be a list of objects')
         out = {}
         # One answer per requested key, also when there is no game folder to read from or the request has
         # more items than are resolved here: the editor keeps what it is given and asks again for keys that
         # got no answer.
-        for i, it in enumerate(req.get('items', [])):
+        for i, it in enumerate(items):
             res, mat, erp = it.get('res'), it.get('mat'), it.get('erp')
             if not res:
                 continue
