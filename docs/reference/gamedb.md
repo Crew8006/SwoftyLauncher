@@ -5,6 +5,7 @@
 | Page | Contents |
 |---|---|
 | [File format](/reference/gamedb/format) | Header, records, key hashing, value masking, value types, path naming, row counts, datasets |
+| [Hint and tutorial tables](/reference/gamedb/help-tables) | Hints, tutorials, help pages and track facts: how many there are and where they show |
 | [Game mode and session tables](/reference/gamedb/game-mode-tables) | The 14 setup modes and their switches, session lengths and points, with the stock values |
 | [Car setup tables](/reference/gamedb/setup-tables) | Slider ranges and steps, and the setups per car package for the player and the AI, with the stock values |
 | [Option and difficulty tables](/reference/gamedb/option-tables) | The settings of the game: values, defaults, presets and when an option is locked |
