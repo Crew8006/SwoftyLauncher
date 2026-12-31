@@ -323,6 +323,7 @@ export default {
                 { text: "Email and interview tables", link: "/reference/gamedb/email-interview-tables", icon: "file" },
                 { text: "Condition tables", link: "/reference/gamedb/condition-tables", icon: "file" },
                 { text: "Modding recipes", link: "/reference/gamedb/recipes", icon: "file" },
+                { text: "Limits you can change", link: "/reference/gamedb/limit-tables", icon: "file" },
                 { text: "Driver market tables", link: "/reference/gamedb/driver-market-tables", icon: "file" },
                 { text: "Team owner tables", link: "/reference/gamedb/owner-tables", icon: "file" },
                 { text: "Race tables", link: "/reference/gamedb/race-tables", icon: "file" },
