@@ -438,7 +438,7 @@ def apply_ops(doc, ops):
             if not isinstance(op, dict):
                 raise ValueError('edit must be a JSON object')
             results.append(apply_op(doc, op, touched))
-        except (KeyError, ValueError, TypeError) as ex:
+        except (KeyError, ValueError, TypeError, OverflowError) as ex:
             raise OpError(i, str(ex).strip("'\""))
     for entry in touched:
         nl = entry.get('nodeidlookup')
