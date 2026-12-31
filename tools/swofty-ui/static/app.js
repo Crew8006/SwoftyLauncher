@@ -1647,16 +1647,38 @@ function queueCompose() {
 
 const ghostKey = (ref) => `${(S.origin && S.origin.erp) || ''}|${S.opts.reveal ? 'r|' : ''}${ref}`;
 
+let ghostRetry = 0;
+let ghostRetryTimer = 0;
+let ghostRound = 0;
+const GHOST_RETRY_MIN = 1000, GHOST_RETRY_MAX = 30000, GHOST_RETRY_TRIES = 4;
+
 function loadGhosts() {
+  if (ghostRetryTimer) { clearTimeout(ghostRetryTimer); ghostRetryTimer = 0; }
+  const round = ++ghostRound;
+  let pending = 0, failed = 0;
+  const done = () => {
+    if (round !== ghostRound) return;
+    pending--;
+    if (pending) return;
+    // Wait for the whole round: a success must not cancel the retry of another scene.
+    if (!failed) { ghostRetry = 0; return; }
+    // Stop after a few tries, so a scene that can never load is not asked for forever.
+    if (ghostRetry >= GHOST_RETRY_TRIES) return;
+    const wait = Math.min(GHOST_RETRY_MAX, GHOST_RETRY_MIN * 2 ** ghostRetry);
+    ghostRetry++;
+    ghostRetryTimer = setTimeout(() => { ghostRetryTimer = 0; loadGhosts(); }, wait);
+  };
   for (const e of Object.values(S.els)) {
     const target = refScene(e);
     const gk = target && ghostKey(target);
     if (!gk || S.ghosts.has(gk)) continue;
     S.ghosts.set(gk, { loading: true });
     const erp = S.origin && S.origin.erp ? `&erp=${encodeURIComponent(S.origin.erp)}` : '';
+    pending++;
     api(`/api/xref?eaid=${encodeURIComponent(target)}${erp}${S.opts.reveal ? '&reveal=1' : ''}`)
       .then((g) => { S.ghosts.set(gk, g); queueCompose(); })
-      .catch(() => S.ghosts.delete(gk));
+      .catch(() => { S.ghosts.delete(gk); failed++; })
+      .finally(done);
   }
 }
 
