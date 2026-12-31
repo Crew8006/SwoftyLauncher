@@ -87,4 +87,4 @@ static const SwoftyGameMem *game_mem(void)
 
 ## Stepping through the game's lists
 
-The generated headers declare `AiCarRecord`, `PenaltyRecord`, `TyreSet`, `TyreAllocationGroup`, `PitLaneCarSlot`, `PitLaneVehicleSlot` and `CarObfFloat` at the game's full size, so `[i]` and `++` land on the next element. Headers up to 1.13.90 declared them too short, and a plugin keeps the size it was built with: if yours steps through one of these, rebuild it.
+The generated headers declare `AiCarRecord`, `PenaltyRecord`, `TyreSet`, `TyreAllocationGroup`, `PitLaneCarSlot`, `PitLaneVehicleSlot` and `CarObfFloat` at the game's full size, so `[i]` and `++` land on the next element. Headers up to 1.13.90 declared `AiCarRecord`, `PenaltyRecord`, `PitLaneCarSlot`, `PitLaneVehicleSlot` and `CarObfFloat` too short, and a plugin keeps the size it was built with: if yours steps through one of these, rebuild it.
