@@ -338,6 +338,18 @@ impl Parser {
     }
 }
 
+#[cfg(test)]
+mod regression_news_fences {
+    use super::*;
+    #[test]
+    fn news_fences() {
+        assert_eq!(
+            parse("~~~~md\n~~~\n~~~~more\n~~~~~"),
+            vec![Block::Code("~~~\n~~~~more".into())]
+        );
+    }
+}
+
 pub fn parse(text: &str) -> Vec<Block> {
     let mut lines = text.lines().peekable();
     if lines.peek().map(|l| l.trim()) == Some("---") {
@@ -352,7 +364,10 @@ pub fn parse(text: &str) -> Vec<Block> {
     while let Some(raw) = lines.next() {
         let line = raw.trim();
         if let Some((marker, code)) = &mut fence {
-            if line.starts_with(marker.as_str()) {
+            if line
+                .strip_prefix(marker.as_str())
+                .is_some_and(|tail| tail.bytes().all(|b| b == marker.as_bytes()[0]))
+            {
                 let code = std::mem::take(code);
                 fence = None;
                 parser.emit(Block::Code(code));
@@ -374,7 +389,8 @@ pub fn parse(text: &str) -> Vec<Block> {
         }
         if fence_start(line) {
             parser.flush();
-            fence = Some((line[..3].to_owned(), String::new()));
+            let width = line.bytes().take_while(|b| *b == line.as_bytes()[0]).count();
+            fence = Some((line[..width].to_owned(), String::new()));
             continue;
         }
         if line.starts_with(":::") {
