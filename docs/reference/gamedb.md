@@ -8,6 +8,7 @@
 | [Car setup tables](/reference/gamedb/setup-tables) | Slider ranges and steps, and the setups per car package for the player and the AI, with the stock values |
 | [How the game reads it](/reference/gamedb/reading) | The lookup API in `F1_25.exe`, row counts, label lookups, missing-key crashes |
 | [Modding recipes](/reference/gamedb/recipes) | Editing values, adding rows, grid size, adding a track, checking a build |
+| [Driver market tables](/reference/gamedb/driver-market-tables) | Retirements, firings, free drivers, team ratings and secret meetings, with the stock values |
 | [Race tables](/reference/gamedb/race-tables) | Penalties, safety car, red flag, damage, breakdowns, pit stops and tyre wear, with the stock values |
 | [Tools](/reference/gamedb/tools) | The formats crate, the launcher's database stage, the Python tools |
 | [Driver and AI tables](/reference/gamedb/driver-ai-tables) | Ratings, how they become driving, AI form in a race, practice runs and assists, with the stock values |
