@@ -579,7 +579,7 @@ function render() {
     }
   }
   for (const [k, state] of [[S.hov, 'hov'], [S.sel, 'sel']]) {
-    if (!k || !E(k) || (state === 'hov' && k === S.sel)) continue;
+    if (!k || !E(k) || (state === 'hov' && (k === S.sel || hiddenEl(E(k))))) continue;
     const e = E(k), w = S.world.get(k);
     if (state === 'sel' && w.gaabb && (!w.aabb || w.gaabb.join() !== w.aabb.join())) {
       ctx.setLineDash([5, 4]);
