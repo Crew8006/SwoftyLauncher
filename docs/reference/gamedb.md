@@ -16,6 +16,7 @@
 | [Driver market tables](/reference/gamedb/driver-market-tables) | Retirements, firings, free drivers, team ratings and secret meetings, with the stock values |
 | [Team owner tables](/reference/gamedb/owner-tables) | The team owner of My Team: experience, perks, specialisations and background, with the stock values |
 | [Race tables](/reference/gamedb/race-tables) | Penalties, safety car, red flag, damage, breakdowns, pit stops and tyre wear, with the stock values |
+| [Damage and mistake tables](/reference/gamedb/damage-tables) | Damage levels, garage repairs, and the spins, lock-ups and faults of the AI per track, with the stock values |
 | [Practice programme tables](/reference/gamedb/practice-tables) | Targets of the practice programmes per track and season, and the passive objectives, with the stock values |
 | [Tools](/reference/gamedb/tools) | The formats crate, the launcher's database stage, the Python tools |
 | [Career calendar tables](/reference/gamedb/calendar-tables) | Race dates, season lengths, career seasons and activities, with the stock values |
