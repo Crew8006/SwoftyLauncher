@@ -2005,6 +2005,7 @@ function openPalette() {
   const inp = $('#palette-input');
   inp.focus();
   inp.select();
+  pal.active = 0;
   renderPalette();
 }
 
