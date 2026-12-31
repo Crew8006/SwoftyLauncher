@@ -2082,8 +2082,11 @@ $('#file-input').addEventListener('change', (ev) => {
 
 /* ---------- export ---------- */
 
+let exporting = false;
+
 async function doExport() {
-  if (!S.doc) return;
+  if (!S.doc || exporting) return;
+  exporting = true;
   const btn = $('#btn-export');
   btn.disabled = true;
   try {
@@ -2095,6 +2098,7 @@ async function doExport() {
     if (err.status === 422 && err.data && err.data.checks) showRefused(err.data);
     else toast(err.message, 'err');
   } finally {
+    exporting = false;
     btn.disabled = false;
   }
 }
