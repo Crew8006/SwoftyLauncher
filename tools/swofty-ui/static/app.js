@@ -1753,14 +1753,14 @@ window.addEventListener('keydown', (ev) => {
   const tag = (ev.target.tagName || '').toLowerCase();
   const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
   const mod = ev.ctrlKey || ev.metaKey;
-  if (mod && ev.key.toLowerCase() === 'k') { ev.preventDefault(); openPalette(); return; }
-  if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); doExport(); return; }
   if (ev.key === 'Escape') {
     if (!$('#palette').hidden) { closePalette(); return; }
     if (!$('#export-modal').hidden) { $('#export-modal').hidden = true; return; }
     if (!typing) select(null);
     return;
   }
+  if (mod && ev.key.toLowerCase() === 'k') { ev.preventDefault(); if ($('#export-modal').hidden) openPalette(); return; }
+  if (mod && ev.key.toLowerCase() === 's') { ev.preventDefault(); if ($('#export-modal').hidden) doExport(); return; }
   if (typing || !$('#palette').hidden || !$('#export-modal').hidden) return;
   if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); if (ev.shiftKey) redo(); else undo(); return; }
   if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
