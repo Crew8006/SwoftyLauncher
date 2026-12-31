@@ -899,7 +899,11 @@ async function loadVisuals() {
   for (const k of need.keys()) S.vis.set(k, { loading: true });
   try {
     const r = await api('/api/visuals', { items: [...need.values()] });
-    for (const [k, v] of Object.entries(r.visuals)) S.vis.set(k, v);
+    for (const [k, v] of Object.entries(r.visuals)) {
+      // The server stops at 4000 items; ask for the rest again once the first batch is cached.
+      if (v && v.error === 'too many visuals in one request') S.vis.delete(k);
+      else S.vis.set(k, v);
+    }
     visRetry = 0;
     clearTimeout(visRetryTimer);
     visRetryTimer = 0;
