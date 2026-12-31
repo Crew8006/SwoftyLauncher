@@ -2020,7 +2020,7 @@ function renderPalette() {
       ? h('li', {}, h('span', { class: 'base' }, `Open file ${it.file}`), h('span', { class: 'dir' }, 'local .idf path'))
       : (() => {
         const b = baseName(it.scene), dir = it.scene.slice(0, it.scene.length - b.length);
-        const desc = VALIDATION_SCENES.find((v) => v[0] === it.scene && it.head === 'Validation screens');
+        const desc = VALIDATION_SCENES.find((v) => v[0] === it.scene && it.head === 'Examples');
         return h('li', {},
           h('span', { class: 'base' }, highlight(b, q)),
           h('span', { class: 'dir' }, desc ? desc[1] : dir),
