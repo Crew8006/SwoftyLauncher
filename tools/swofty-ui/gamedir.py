@@ -78,7 +78,7 @@ def parse_vdf(text):
 
 def read_vdf(path):
     try:
-        with open(path, encoding='utf-8', errors='replace') as f:
+        with open(path, encoding='utf-8-sig', errors='replace') as f:
             return parse_vdf(f.read())
     except OSError:
         return None
