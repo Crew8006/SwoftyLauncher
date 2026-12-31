@@ -1637,6 +1637,7 @@ function evWorld(ev) {
 cv.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
 cv.addEventListener('pointerdown', (ev) => {
+  if (S.drag) return;
   if (!S.model && ev.button === 0) return;
   const p = evWorld(ev);
   cv.setPointerCapture(ev.pointerId);
