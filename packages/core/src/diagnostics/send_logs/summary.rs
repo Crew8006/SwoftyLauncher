@@ -349,6 +349,9 @@ impl Bundle {
                 s.push_str(&format!("  found: {}\n", d.text()));
             }
         }
+        if let Some(build) = crate::games::def(swofty_addon::game::GameId::F1_25).build {
+            s.push_str(&build.stock_car_summary(&store.root));
+        }
         let stalls = self.entries.iter().filter(|e| {
             let name = e.path.rsplit('/').next().unwrap_or_default();
             crate::diagnostics::crash_report::is_stall_name(name)

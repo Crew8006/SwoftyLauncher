@@ -7,6 +7,7 @@
 #include "core/registry/table.hpp"
 #include "core/runtime/runtime.hpp"
 #include "core/apply/content/appliers.hpp"
+#include "core/apply/content/gvdb.hpp"
 #include "core/apply/content/room_scenarios.hpp"
 #include "core/apply/database.hpp"
 #include "core/apply/facts.hpp"
@@ -46,6 +47,7 @@ std::once_flag attached;
 std::mutex status_mu;
 std::map<std::string, std::vector<std::string>> status_lines;
 std::map<std::string, std::array<int, 3>> left_outs;
+std::map<std::string, std::vector<std::string>> stock_teams;
 std::mutex ids_mu;
 
 std::wstring registry_root()
@@ -201,6 +203,22 @@ void extend(Value &, Value &conflicts)
         for (auto &[addon, n] : left_outs)
             out[addon] = Value::object({{"teams", Value(n[0])}, {"vehicles", Value(n[1])}, {"lists", Value(n[2])}});
         conflicts["left_out"] = out;
+    }
+    if (!stock_teams.empty()) {
+        Value out = Value::object();
+        for (auto &[addon, teams] : stock_teams) {
+            Value a = Value::array();
+            for (auto &t : teams)
+                a.push_back(Value(t));
+            out[addon] = a;
+        }
+        conflicts["stock_cars"] = out;
+        // The build these teams were found in, as the hash of the registry index it placed: the launcher names them
+        // only before a start of that same build, so never after a season was turned off or under another profile.
+        const std::string index = runtime::read_file(runtime::under_swofty("registry/index.json"), size_t(16) << 20);
+        char build[17];
+        std::snprintf(build, sizeof build, "%016llx", static_cast<unsigned long long>(content::gvdb::fnv64(index)));
+        conflicts["stock_cars_build"] = Value(std::string(build));
     }
     if (status_lines.empty())
         return;
@@ -680,6 +698,12 @@ void left_out(const std::string &addon, int teams, int vehicles, int lists)
 {
     std::lock_guard g(status_mu);
     left_outs[addon] = {teams, vehicles, lists};
+}
+
+void stock_cars(const std::string &addon, const std::vector<std::string> &teams)
+{
+    std::lock_guard g(status_mu);
+    stock_teams[addon] = teams;
 }
 
 void write_room(const room::Report &report)
