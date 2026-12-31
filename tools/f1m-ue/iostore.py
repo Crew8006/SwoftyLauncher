@@ -49,7 +49,7 @@ def package_name(path):
     while p.startswith('../'):
         p = p[3:]
     low = p.lower()
-    for ext in ('.uasset', '.umap', '.ubulk', '.uptnl', '.m.ubulk'):
+    for ext in ('.uasset', '.umap', '.m.ubulk', '.ubulk', '.uptnl'):
         if low.endswith(ext):
             p = p[:-len(ext)]
             break
