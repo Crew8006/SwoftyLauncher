@@ -10,6 +10,7 @@
 | [Option and difficulty tables](/reference/gamedb/option-tables) | The settings of the game: values, defaults, presets and when an option is locked |
 | [How the game reads it](/reference/gamedb/reading) | The lookup API in `F1_25.exe`, row counts, label lookups, missing-key crashes |
 | [Email and interview tables](/reference/gamedb/email-interview-tables) | Career emails, their moments and conditions, and the interview settings, with the stock values |
+| [Condition tables](/reference/gamedb/condition-tables) | The conditions behind emails, interviews and events, and every kind of game value they can ask for |
 | [Modding recipes](/reference/gamedb/recipes) | Editing values, adding rows, grid size, adding a track, checking a build |
 | [Driver market tables](/reference/gamedb/driver-market-tables) | Retirements, firings, free drivers, team ratings and secret meetings, with the stock values |
 | [Team owner tables](/reference/gamedb/owner-tables) | The team owner of My Team: experience, perks, specialisations and background, with the stock values |
