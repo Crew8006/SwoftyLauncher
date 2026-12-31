@@ -407,6 +407,7 @@ export default {
                     { text: "Menu scene and showroom tables", link: "/reference/gamedb/menu-scene-tables", icon: "file" },
                     { text: "Picture and portrait tables", link: "/reference/gamedb/picture-tables", icon: "file" },
                     { text: "Scene and team boss tables", link: "/reference/gamedb/scene-tables", icon: "file" },
+                    { text: "Video and speech tables", link: "/reference/gamedb/media-tables", icon: "file" },
                     { text: "Story mode tables", link: "/reference/gamedb/story-tables", icon: "file" },
                   ],
                 },

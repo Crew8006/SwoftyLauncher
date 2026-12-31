@@ -78,6 +78,7 @@
 | [Menu scene and showroom tables](/reference/gamedb/menu-scene-tables) | The rooms, cameras and lights behind the menus, the poses, the showroom and the videos |
 | [Picture and portrait tables](/reference/gamedb/picture-tables) | Which picture a menu shows for a driver, team, car, tyre, track or class, and how the game takes its own portraits |
 | [Scene and team boss tables](/reference/gamedb/scene-tables) | The team boss per team and season, the scenes the game picks at random, and what a scene loads |
+| [Video and speech tables](/reference/gamedb/media-tables) | Which video plays on a menu screen, and which voice line belongs to a person, a tutorial or a driver's name |
 | [Story mode tables](/reference/gamedb/story-tables) | The chapters, races, objectives and modifiers of the story mode |
 
 To change the database from an addon, follow [Game database](/reference/data/database); [Database operations](/reference/ops/database) lists every operation.
