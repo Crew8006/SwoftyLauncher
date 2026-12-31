@@ -402,7 +402,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send(200, {'ok': True, 'path': self.app.export_dir})
 
     def api_xref(self, method, q):
-        self.send(200, S.jsonable(self.app.xrefs.ghosts(q.get('eaid', ''), q.get('erp'), q.get('reveal') == '1')))
+        eaid = q.get('eaid', '')
+        if not eaid.startswith('eaid://'):
+            eaid = erpsource.EAID_PREFIX + eaid.lstrip('/')
+        self.send(200, S.jsonable(self.app.xrefs.ghosts(eaid, q.get('erp'), q.get('reveal') == '1')))
 
     def api_visuals(self, method, q):
         self.require_post(method)
