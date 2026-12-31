@@ -1914,7 +1914,9 @@ function startDoc(m) {
   renderTitle();
   fitScene();
   offerRestore();
-  const hash = m.origin.kind === 'erp' ? '#scene=' + encodeURIComponent(shortPath(m.origin.eaid))
+  const erp = m.origin.kind === 'erp' && m.origin.erp && (m.origin.erps || []).length > 1
+    ? '&erp=' + encodeURIComponent(m.origin.erp) : '';
+  const hash = m.origin.kind === 'erp' ? '#scene=' + encodeURIComponent(shortPath(m.origin.eaid)) + erp
     : m.origin.kind === 'file' ? '#file=' + encodeURIComponent(m.origin.file) : '';
   if (hash && location.hash !== hash) history.pushState(null, '', hash);
   else if (!hash && location.hash) history.pushState(null, '', location.pathname + location.search);
@@ -1988,16 +1990,17 @@ function renderTitle() {
 window.addEventListener('popstate', routeFromHash);
 
 function routeFromHash() {
-  const m = /^#(scene|file)=(.+)$/.exec(location.hash);
+  const m = /^#(scene|file)=([^&]+)(?:&erp=([^&]*))?$/.exec(location.hash);
   if (!m) return false;
-  let v;
+  let v, erp;
   try {
     v = decodeURIComponent(m[2]);
+    erp = m[3] ? decodeURIComponent(m[3]) : undefined;
   } catch (_) {
     return false;
   }
   if (m[1] === 'scene') {
-    if (!S.origin || shortPath(S.origin.eaid) !== v) openScene(v);
+    if (!S.origin || shortPath(S.origin.eaid) !== v || (erp && S.origin.erp !== erp)) openScene(v, erp);
   } else if (!S.origin || S.origin.file !== v) {
     openFile(v);
   }
