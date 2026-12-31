@@ -352,6 +352,8 @@ def resolve_key(doc, key):
     except (ValueError, IndexError):
         raise KeyError(f'bad element key {key!r}')
     obj = entry.get('scene')
+    if not isinstance(obj, Obj):
+        raise KeyError(f'bad element key {key!r}')
     parent = None
     path = None
     for idx in parts[1:]:
