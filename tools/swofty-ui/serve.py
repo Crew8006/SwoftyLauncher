@@ -340,7 +340,7 @@ class Handler(BaseHTTPRequestHandler):
         req = json.loads(self.body() or b'{}')
         if not isinstance(req, dict):
             raise ValueError('request must be a JSON object')
-        if not req.get('doc'):
+        if not isinstance(req.get('doc'), str) or not req.get('doc'):
             raise ValueError('need doc')
         d, doc, results = self.app.replay(req.get('doc'), req.get('ops'))
         self.send(200, self.app.model(req['doc'], doc, d['origin'], results, size=len(d['data'])))
@@ -350,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
         req = json.loads(self.body() or b'{}')
         if not isinstance(req, dict):
             raise ValueError('request must be a JSON object')
-        if not req.get('doc'):
+        if not isinstance(req.get('doc'), str) or not req.get('doc'):
             raise ValueError('need doc')
         name = req.get('name')
         if name is not None and not isinstance(name, str):
