@@ -20,6 +20,7 @@
 | [Rivalry tables](/reference/gamedb/rivalry-tables) | When a career rivalry starts, how it grows and when it is won, with the stock values |
 | [Driver and AI tables](/reference/gamedb/driver-ai-tables) | Ratings, how they become driving, AI form in a race, practice runs and assists, with the stock values |
 | [Table catalogue](/reference/gamedb/catalogue) | Every table family with row counts and scope (generated) |
+| [Department event tables](/reference/gamedb/department-event-tables) | The events of a career team's departments: how often they come, their outcomes and follow-ups |
 | [Resource point tables](/reference/gamedb/resource-point-tables) | Start points per team, points per practice programme and driver perks, with the stock values |
 | [Upgrade tables](/reference/gamedb/upgrade-tables) | Research and development: the cost, time and effect of upgrades per team, rule changes and engine suppliers, with the stock values |
 | [Tyre tables](/reference/gamedb/tyre-tables) | Tyre ranges, compounds per track, sets per session, required tyres and stops, with the stock values |
