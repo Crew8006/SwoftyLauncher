@@ -188,7 +188,7 @@ def open_folder(path):
 
 
 def is_loopback(host):
-    if host == 'localhost':
+    if host.lower() == 'localhost':
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -477,7 +477,7 @@ def make_server(app, host, port):
     httpd = Server((host, free_port(host, port)), Handler)
     bound = httpd.server_address[1]
     if is_loopback(host):
-        Handler.allowed_hosts = {f'{h}:{bound}' for h in ('127.0.0.1', 'localhost', '[::1]', host)}
+        Handler.allowed_hosts = {f'{h}:{bound}'.lower() for h in ('127.0.0.1', 'localhost', '[::1]', host)}
     else:
         Handler.allowed_hosts = None
     return httpd
