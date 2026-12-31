@@ -194,6 +194,8 @@ class AssetResolver:
                 isz = struct.unpack_from('<I', ihdr, 4)[0]
                 fmt = '<%dH' if isz == 2 else '<%dI'
                 idx = list(struct.unpack_from(fmt % (len(idata) // isz), idata, 0))
+                if any(i >= count for i in idx):
+                    raise ValueError(f'mesh index {max(idx)} points past the {count} vertices')
             mat_path = self.resolve_slot(materialid, mesh['slot'], rel)
             mat = self.material(mat_path, rel) if mat_path else {'error': 'no material'}
             out = {'verts': [[round(v, 5) for v in p] for p in verts], 'uv': uv, 'idx': idx,
