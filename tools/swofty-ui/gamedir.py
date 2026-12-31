@@ -173,7 +173,7 @@ def launcher_data_dir():
 
 def launcher_game_dir():
     try:
-        with open(os.path.join(launcher_data_dir(), 'config.json'), encoding='utf-8') as f:
+        with open(os.path.join(launcher_data_dir(), 'config.json'), encoding='utf-8-sig') as f:
             d = json.load(f).get('game_dir')
     except (OSError, ValueError, AttributeError):
         return None
