@@ -1833,7 +1833,12 @@ function savePrefs() {
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem('swofty-ui:prefs') || 'null');
-    if (p) Object.assign(S.opts, p);
+    if (p && typeof p === 'object' && !Array.isArray(p)) {
+      for (const k of ['textures', 'outlines', 'text', 'reveal', 'xrefs', 'frame', 'grid', 'pivots']) {
+        if (typeof p[k] === 'boolean') S.opts[k] = p[k];
+      }
+      if (['auto', 'all', 'sel', 'none'].includes(p.labels)) S.opts.labels = p.labels;
+    }
   } catch (_) { /* storage unavailable */ }
   $('#opt-textures').checked = S.opts.textures;
   $('#opt-outlines').checked = S.opts.outlines;
