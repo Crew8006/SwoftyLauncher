@@ -5,6 +5,10 @@ description: std.native is the F1 Manager 2024 API to the game's own code. Every
 
 # Native capabilities
 
+::: warning Not switched on yet
+The released launcher doesn't have the interface on this page switched on yet. Today an addon reaches only the capabilities it lists in [`native`](/f1-manager-2024/addons/manifest#fields) in `swofty.json`. Its own DLL isn't placed, careers aren't backed up before an import or a load, and the [room rule](#in-a-multiplayer-room) doesn't apply. Don't release an addon that depends on any of this.
+:::
+
 Records and JavaScript can't reach everything: the live career in memory, the day advance, the race simulation. **Swofty Std native** does that work in the game process. It is split into **capabilities**, and every addon reaches all of them through `std.native`. An addon lists nothing and asks for no permission.
 
 ```js [swofty/addons/yourname.mod/main.js]

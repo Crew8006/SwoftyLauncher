@@ -5,6 +5,10 @@ description: The manifest of an F1 Manager 2024 addon. Its id, name and version,
 
 # swofty.json
 
+::: warning Some fields aren't switched on yet
+The released launcher passes over `operations`, `conflicts`, `load_after` and `launcher`: an addon that has them installs, and they do nothing. An addon can't yet count on having the API without a [`native`](#fields) list.
+:::
+
 An F1 Manager 2024 addon is a folder or a zip with `swofty.json` at its root, its records in `registry/`, its entry module and assets in `ui/`, and prebuilt paks in `paks/`. Each folder is optional.
 
 ```text
@@ -89,7 +93,7 @@ The launcher places up to eight DLLs with Swofty Std's native core while the add
 }
 ```
 
-A program that runs beside the launcher and adds pages to the Library's **Tools**, an importer for dropped files and a `startup` event. It is F1 25's [launcher plugin](/reference/addons/launcher-api), with the same protocol, pages and host calls. [What differs for F1 Manager 2024](/reference/addons/launcher-api#f1-manager-2024) is listed there. `build` is refused.
+A program that runs beside the launcher and adds pages to the Library's **My tools**, an importer for dropped files and a `startup` event. It is F1 25's [launcher plugin](/reference/addons/launcher-api), with the same protocol, pages and host calls. [What differs for F1 Manager 2024](/reference/addons/launcher-api#f1-manager-2024) is listed there. `build` is refused.
 
 An addon with `launcher` is installed turned off, since turning it on runs its program.
 

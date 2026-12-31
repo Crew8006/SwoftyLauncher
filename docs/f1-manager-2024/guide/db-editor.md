@@ -338,6 +338,10 @@ The command line stops with `close F1 Manager 2024 first: it keeps the career it
 
 ### A career an addon replaced
 
+::: warning Not switched on yet
+The released launcher doesn't make these copies yet.
+:::
+
 An addon can put another career in while the game runs. Your career is copied first, to the same folder, `$DATA/games/f1_manager_24/career-backups/`: `20261227-104530-before-addon-first-yourname.mod.sav`, with the time in UTC and the addon's id. `first` is the first copy of a game start, `career` another career of the same start, and `again` a later copy. The launcher keeps the `first` copies of the last 10 game starts, 8 of `career` and 4 of `again`.
 
 To get one back:
