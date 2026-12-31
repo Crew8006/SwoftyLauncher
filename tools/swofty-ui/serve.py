@@ -349,6 +349,9 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError('request must be a JSON object')
         if not req.get('doc'):
             raise ValueError('need doc')
+        name = req.get('name')
+        if name is not None and not isinstance(name, str):
+            raise ValueError('name must be text')
         d, doc, _results = self.app.replay(req.get('doc'), req.get('ops'))
         source = d['data']
         component_ids = [sc.name for sc in I.Idf(source).scenes]
