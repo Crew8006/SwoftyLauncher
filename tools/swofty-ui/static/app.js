@@ -1722,6 +1722,24 @@ cv.addEventListener('pointerup', (ev) => {
 
 cv.addEventListener('pointerleave', () => { if (!S.drag) setHover(null); });
 
+function cancelDrag() {
+  const d = S.drag;
+  S.drag = null;
+  cv.className = S.space ? 'grab' : '';
+  if (!d) return;
+  if (d.mode === 'move') {
+    const e = E(d.target);
+    if (e) { e.pos = [...d.startPos]; compose(); queueRender(); liveTransform(e); }
+  } else if (d.mode === 'pan') {
+    S.view = { ...d.view };
+    queueRender();
+  }
+  hudStatus();
+}
+
+cv.addEventListener('pointercancel', cancelDrag);
+cv.addEventListener('lostpointercapture', () => { if (S.drag) cancelDrag(); });
+
 cv.addEventListener('wheel', (ev) => {
   ev.preventDefault();
   const p = evWorld(ev);
@@ -1790,7 +1808,7 @@ window.addEventListener('keyup', (ev) => {
 
 window.addEventListener('blur', () => {
   S.space = false;
-  if (!S.drag) cv.className = '';
+  if (S.drag) cancelDrag(); else cv.className = '';
 });
 
 /* ---------- options ---------- */
