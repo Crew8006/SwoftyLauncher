@@ -40,6 +40,7 @@
 | [Attribute and effect tables](/reference/gamedb/effect-tables) | The attributes a career keeps, and the triggers, mods and effects that change them |
 | [Objective and accolade tables](/reference/gamedb/objective-tables) | Objectives per race length and the career accolades of drivers and teams, with the stock values |
 | [Specialist tables](/reference/gamedb/specialist-tables) | The six specialists of the career: perks, relationship and the success of the AI drivers, with the stock values |
+| [Sponsor loyalty tables](/reference/gamedb/sponsor-tables) | Places for decals per level, income per decal, and the loyalty levels of the sponsors in My Team |
 | [Career money tables](/reference/gamedb/career-money-tables) | Start money, budgets, sponsor and contract money, team renown and driver recognition, with the stock values |
 | [Contract tables](/reference/gamedb/contract-tables) | Offers and counteroffers for drivers and sponsors, what a driver expects of a team, and quick practice, with the stock values |
 | [Facility tables](/reference/gamedb/facility-tables) | My Team facilities, their workforce, and the prices and running costs of the three-level facilities, with the stock values |
