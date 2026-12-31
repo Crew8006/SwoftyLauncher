@@ -105,6 +105,7 @@ class Containers(unittest.TestCase):
 
     def test_package_names(self):
         self.assertEqual(iostore.package_name('../../../F1Manager24/Content/A/B.umap'), '/Game/A/B')
+        self.assertEqual(iostore.package_name('F1Manager24/Content/A/B.m.ubulk'), '/Game/A/B')
         self.assertIsNone(iostore.package_name('F1Manager24/Config/DefaultEngine.ini'))
 
 
