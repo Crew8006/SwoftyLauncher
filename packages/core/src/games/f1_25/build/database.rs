@@ -4,6 +4,7 @@ use std::path::Path;
 use swofty_formats::gvdb::{Gvdb, Record};
 
 use super::inputs::Inputs;
+use super::package_ids::record_database_ids;
 use super::run::Run;
 use super::tracks::Tracks;
 use super::{Built, GVDB, Pipeline};
@@ -50,6 +51,8 @@ pub(super) struct DbEdits {
     pub id_aliases: crate::row_ids::IdAliases,
     /// A check gave row ids it did not keep, so its build must not be saved for a later one to reuse.
     pub row_ids_unsaved: bool,
+    /// Kept row ids the core may give a vehicle package when its pool is full.
+    pub spare_ids: Vec<i64>,
 }
 
 /// What placing the added tracks' files takes from the game database.
@@ -191,6 +194,7 @@ impl Pipeline<'_, '_> {
             crate::diagnostics::phases::time_part("build.database.read", || Database::read(&inputs.db_src))?;
         let row_ids_lock = crate::row_ids::lock(&store.root)?;
         let mut row_ids = self.row_ids(inputs)?;
+        let spare_ids = self.spare_ids(&row_ids, inputs);
         let tracks = crate::diagnostics::phases::time_part("build.database.tracks", || {
             self.add_tracks(&mut db.db, inputs, &ui_lists, &mut row_ids)
         })?;
@@ -233,9 +237,13 @@ impl Pipeline<'_, '_> {
         edits.missing_entrants = missing_entrants;
         edits.id_aliases = applied.id_aliases;
         edits.row_ids_unsaved = applied.row_ids_unsaved;
+        edits.spare_ids = spare_ids;
         let recorded = crate::diagnostics::phases::time_part("build.database.record", || {
             self.record_rows(&mut db, &applied.added, &tracks, inputs, &mut edits)
         });
+        if !self.run.checking {
+            record_database_ids(&store.root, &db.db);
+        }
         let grid = grid_size(&db.db);
         let worlds = layer_worlds(&db.db);
         crate::diagnostics::phases::time_part("build.database.write", || {
@@ -374,6 +382,12 @@ impl Pipeline<'_, '_> {
             }
         }
         Ok(rows)
+    }
+
+    fn spare_ids(&self, row_ids: &crate::row_ids::Store, inputs: &Inputs) -> Vec<i64> {
+        let run = self.run;
+        let installed = run.store.addons().ok().map(|a| a.into_keys().collect());
+        row_ids.spare_ids_for_build(&run.store.root, run.profile, installed, inputs.lent_ids.is_some())
     }
 
     /// Applies the addons' database ops over the tracks' rows, and keeps the row ids they were given.
