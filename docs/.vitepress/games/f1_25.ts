@@ -346,6 +346,7 @@ export default {
                 { text: "Objective and accolade tables", link: "/reference/gamedb/objective-tables", icon: "file" },
                 { text: "Specialist tables", link: "/reference/gamedb/specialist-tables", icon: "file" },
                 { text: "Career money tables", link: "/reference/gamedb/career-money-tables", icon: "file" },
+                { text: "Contract tables", link: "/reference/gamedb/contract-tables", icon: "file" },
                 { text: "Facility tables", link: "/reference/gamedb/facility-tables", icon: "file" },
               ],
             },
