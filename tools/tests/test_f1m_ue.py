@@ -302,7 +302,9 @@ class Substitutes(unittest.TestCase):
                       {'stock': 'f1_25/tree', 'kind': 'tree', 'size': [60.0, 120.0, 60.0]},
                       {'stock': 'f1_25/grass_tex', 'kind': 'texture'},
                       {'stock': 'f1_25/sign', 'kind': 'sign', 'size': [3.0, 1.0, 0.1]}]
-        table, unplaced = substitutes.pick(placements, self.CATALOG,
+        rules = [(r'^barrier ', ['/Game/Environment/Props/FencingWalls/']),
+                 (r'^tree ', ['/Game/SharedAssets/Foliage/Trees/'])]
+        table, unplaced = substitutes.pick(placements, self.CATALOG, rules,
                                            overrides={'f1_25/sign': {'asset': '/Game/X/SM_Board', 'yaw': 0.0}})
         a = table['f1_25/barrier_a']
         self.assertEqual((a['asset'].rsplit('/', 1)[1], a['yaw'], a['scale']), ('SM_Barrier_4m', 0.0, 1.0))
