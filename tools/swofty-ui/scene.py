@@ -396,6 +396,8 @@ def coerce(vtype, value, old):
             return value.strip().lower() in ('1', 'true', 'yes', 'on')
         return bool(value)
     if vtype in ('si32', 'ui32', 'ui16', 'ui08'):
+        if isinstance(value, float) and not value.is_integer():
+            raise ValueError(f'{value} is not a whole number')
         n = int(value)
         lim = {'si32': (-2 ** 31, 2 ** 31 - 1), 'ui32': (0, 2 ** 32 - 1),
                'ui16': (0, 2 ** 16 - 1), 'ui08': (0, 255)}[vtype]
