@@ -1860,11 +1860,11 @@ function offerRestore() {
   } catch (_) { saved = null; }
   const old = $('.banner');
   if (old) old.remove();
-  if (!saved || !saved.ops || !saved.ops.length) return;
+  if (!saved || !Array.isArray(saved.ops) || !saved.ops.length) return;
   if (saved.doc && saved.doc !== S.doc) return;
   const banner = h('div', { class: 'banner' },
     h('span', {}, `${saved.ops.length} edit(s) from an earlier session.`),
-    h('button', { class: 'btn small primary', onclick: () => { banner.remove(); S.ops = saved.ops; S.redo = saved.redo || []; sync({}); } }, 'Restore'),
+    h('button', { class: 'btn small primary', onclick: () => { banner.remove(); S.ops = saved.ops; S.redo = Array.isArray(saved.redo) ? saved.redo : []; sync({}); } }, 'Restore'),
     h('button', { class: 'btn small', onclick: () => { banner.remove(); S.ops = []; S.redo = []; saveLocal(); } }, 'Discard'));
   $('#stage').append(banner);
 }
