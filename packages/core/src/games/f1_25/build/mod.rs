@@ -100,6 +100,8 @@ pub struct Built {
     pub game_rows: BTreeMap<String, BTreeMap<String, i64>>,
     /// Each sponsor an addon adds, by code, with that addon.
     pub sponsors: BTreeMap<String, String>,
+    /// A line for each decal set the addons add, or None where the build did not look.
+    pub decal_sets: Option<Vec<String>>,
     /// The track addons left out because the game's track lists are full.
     pub track_limit: Option<crate::tracks::TrackLimit>,
     /// The build restored a saved build with the same hash instead of building again.
@@ -136,11 +138,25 @@ pub fn build(store: &Store, profile: &str, game: &Game) -> Result<Built> {
     let room = || crate::platform::disk::free_space(&store.root).map_or(0, |free| free >> 20);
     let before = room();
     let built = build_healing(store, profile, game).map_err(|e| out_of_room(&store.root, e));
+    note_decal_sets(built.as_ref().ok().and_then(|b| b.decal_sets.as_deref()));
     crate::diagnostics::phases::note(format!(
         "space data drive: {before} MB free before the build, {} MB after",
         room()
     ));
     built
+}
+
+fn note_decal_sets(sets: Option<&[String]>) {
+    use crate::diagnostics::phases::note;
+    use crate::diagnostics::send_logs::decals::{LISTED, UNLISTED};
+    let Some(sets) = sets else {
+        note(format!("{LISTED}{UNLISTED}"));
+        return;
+    };
+    note(format!("{LISTED}{}", sets.len()));
+    for line in sets {
+        note(line.clone());
+    }
 }
 
 fn build_healing(store: &Store, profile: &str, game: &Game) -> Result<Built> {
