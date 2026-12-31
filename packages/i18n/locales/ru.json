@@ -2637,6 +2637,11 @@
   "Closed while not responding {when}": "Закрыта, пока не отвечала: {when}",
   "Rooms and co-op careers hold 64 tracks, so that every player has the same ones.": "В комнатах и совместных карьерах 64 трассы, чтобы у всех игроков были одни и те же.",
   "The part of Swofty that makes room for more did not start the last time the game ran. Once a start has it working, the next Play holds more again.": "Часть Swofty, которая освобождает место для большего числа трасс, не запустилась при прошлом запуске игры. Когда она сработает, при следующем нажатии «Играть» снова поместится больше.",
+  "Checking the track files, only once: {done} of {total} MB": "Однократная проверка файлов трасс: {done} из {total} МБ",
+  "{addon} {version} now runs a program, so it is off until you turn it on.": "{addon} {version} теперь запускает программу, поэтому аддон выключен, пока вы его не включите.",
+  "Installed {addon} {version} for {game}. It runs a program, so it is off until you turn it on.": "{addon} {version} для {game} установлен. Он запускает программу, поэтому выключен, пока вы его не включите.",
+  "Installed {addon} {version} for {game}; it is on.": "{addon} {version} для {game} установлен и включён.",
+  "Brings its own program code, which runs on your computer.": "Содержит собственный программный код, который выполняется на вашем компьютере.",
   "Lets this add-on see your friends and invite them": "Позволяет дополнению видеть ваших друзей и приглашать их",
   "{name} invited you to {addon} in {game}": "{name} приглашает вас в {addon} в {game}",
   "Invited you to {addon} in {game}": "Приглашает вас в {addon} в {game}",
@@ -2794,5 +2799,6 @@
   "Car models and parts": "Модели машин и детали",
   "Misc": "Разное",
   "Subcategories": "Подкатегории",
-  "Liveries, Team packs…": "Ливреи, наборы команд…"
+  "Liveries, Team packs…": "Ливреи, наборы команд…",
+  "Its DLL isn't available in F1 Manager yet, so it plays without it": "Его DLL пока недоступна в F1 Manager, поэтому он работает без неё"
 }

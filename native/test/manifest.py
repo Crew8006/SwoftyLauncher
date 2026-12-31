@@ -465,7 +465,7 @@ JSON_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullabil
 F1M_FLAGS = ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK, '-Iinclude',
              '-Isrc/loader', '-If1m/common', '-If1m/core']
 F1M_PORTABLE = [f'f1m/core/{f}.cpp' for f in ('abi', 'arm', 'bridge', 'capabilities', 'car_setup', 'career', 'conflicts', 'core', 'crash', 'database', 'events', 'feedback', 'frame_limit', 'grid', 'gui', 'guard', 'humans', 'knowledge', 'laps', 'live', 'load',
-                                             'looks', 'looks_guard', 'log', 'net', 'orders', 'practice', 'queue', 'race', 'race_rules', 'recording', 'replay', 'restart', 'sites', 'state', 'status', 'stints', 'ue', 'weather', 'ws')]
+                                             'looks', 'looks_guard', 'log', 'mixin', 'net', 'orders', 'plugins', 'practice', 'queue', 'race', 'race_rules', 'recording', 'replay', 'restart', 'sites', 'state', 'status', 'stints', 'ue', 'ue_table', 'weather', 'ws')]
 F1M_CORE = Objects(F1M_PORTABLE, F1M_FLAGS)
 F1M = [
     Program('f1m_gate_test', [Objects(['test/f1m/gate_test.cpp'], F1M_FLAGS)]),
@@ -486,6 +486,10 @@ F1M = [
     Program('f1m_race_rules_test', [Objects(['test/f1m/race_rules_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_looks_guard_test', [Objects(['test/f1m/looks_guard_test.cpp'], F1M_FLAGS), F1M_CORE]),
     Program('f1m_crash_test', [Objects(['test/f1m/crash_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_ue_table_test', [Objects(['test/f1m/ue_table_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('f1m_mixin_test', [Objects(['test/f1m/mixin_test.cpp'], F1M_FLAGS), F1M_CORE]),
+    Program('pit_wall.dll', [Objects(['../templates/f1m-native-addon/src/plugin.cpp'],
+                                     ['-std=c++23', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-nullability-completeness', SDK], WINDOWS)], 'dll'),
     Program('swofty_std.dll', [Objects(F1M_PORTABLE + ['f1m/core/win.cpp', 'f1m/core/crash_win.cpp', 'f1m/core/exit_record_win.cpp'], F1M_FLAGS + ['-fms-extensions', '-isystem',
                                                                                         'third_party/safetyhook'], WINDOWS),
                                Objects(['third_party/safetyhook/safetyhook.cpp'], ['-std=c++23', '-O2', '-Ithird_party/safetyhook'],
