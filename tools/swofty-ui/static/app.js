@@ -948,8 +948,21 @@ function pumpTextures() {
 }
 
 function textureStats() {
+  const keys = new Set();
+  for (const p of S.paints) {
+    for (const g of p.g) {
+      const v = S.vis.get(g.key);
+      const tex = v && !v.error && (v.textures || [])[0];
+      if (tex) keys.add(texKey(tex, v.erp));
+    }
+  }
   let ok = 0, all = 0;
-  for (const t of S.tex.values()) { all++; if (t.canvas) ok++; }
+  for (const k of keys) {
+    const t = S.tex.get(k);
+    if (!t) continue;
+    all++;
+    if (t.canvas) ok++;
+  }
   return all ? `textures ${ok}/${all}` : '';
 }
 
