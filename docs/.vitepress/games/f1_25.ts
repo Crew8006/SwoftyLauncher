@@ -352,6 +352,7 @@ export default {
                 { text: "Career money tables", link: "/reference/gamedb/career-money-tables", icon: "file" },
                 { text: "Contract tables", link: "/reference/gamedb/contract-tables", icon: "file" },
                 { text: "Facility tables", link: "/reference/gamedb/facility-tables", icon: "file" },
+                { text: "Scene and team boss tables", link: "/reference/gamedb/scene-tables", icon: "file" },
               ],
             },
             { text: "ERP archives", link: "/reference/erp", icon: "file" },
