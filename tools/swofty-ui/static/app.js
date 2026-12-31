@@ -2200,10 +2200,18 @@ function showRefused(r) {
   $('#export-modal').hidden = false;
 }
 
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('Copied'), () => toast('Could not copy to the clipboard', 'err'));
+  } else {
+    toast('Copy is not available here', 'err');
+  }
+}
+
 function snippetBox(label, text) {
   return h('div', {}, h('div', { class: 'small muted' }, label),
     h('div', { class: 'snippet' }, h('pre', {}, text),
-      h('button', { class: 'btn small', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(text); toast('Copied'); } }, 'Copy')));
+      h('button', { class: 'btn small', onclick: () => copyText(text) }, 'Copy')));
 }
 
 async function revealExports() {
@@ -2218,7 +2226,7 @@ function pathBox(label, path) {
   const code = h('code', {}, path);
   return h('div', {}, h('div', { class: 'small muted' }, label),
     h('div', { class: 'path-box' }, code,
-      h('button', { class: 'btn small', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(path); toast('Copied'); } }, 'Copy')));
+      h('button', { class: 'btn small', onclick: () => copyText(path) }, 'Copy')));
 }
 
 $('#export-close').addEventListener('click', () => { $('#export-modal').hidden = true; });
