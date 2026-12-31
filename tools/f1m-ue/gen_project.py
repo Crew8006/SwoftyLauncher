@@ -297,6 +297,11 @@ class Stubs:
                     continue
                 if kind == 'struct':
                     sup = f' : public F{info["super"]}' if info['super'] else ''
+                    if info['super'] and info['super'] in self.structs and self.structs[info['super']]:
+                        other = self.structs[info['super']]['module']
+                        if other != m:
+                            deps.add(other)
+                            includes.add(f'{other}Stubs.h')
                     body.append('USTRUCT(BlueprintType)')
                     body.append(f'struct F{name}{sup}')
                     body.append('{')
