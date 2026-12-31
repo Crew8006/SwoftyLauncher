@@ -2085,9 +2085,17 @@ $('#file-input').addEventListener('change', (ev) => {
 async function doExport() {
   if (!S.doc) return;
   const btn = $('#btn-export');
+  const ops = S.ops.map((o) => o.op);
   btn.disabled = true;
   try {
-    const r = await api('/api/export', { doc: S.doc, ops: S.ops.map((o) => o.op) });
+    let r;
+    try {
+      r = await api('/api/export', { doc: S.doc, ops });
+    } catch (err) {
+      if (err.status !== 410) throw err;
+      await reopenOrigin();
+      r = await api('/api/export', { doc: S.doc, ops });
+    }
     showExport(r);
     S.lastExport = `${baseName(r.file)} ${r.checks.ok ? '✓' : '✗'}`;
     updateStatus();
