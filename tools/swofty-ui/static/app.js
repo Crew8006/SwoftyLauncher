@@ -1882,6 +1882,7 @@ function startDoc(m) {
   S.lastExport = null;
   S.els = m.elements;
   defaultCollapse();
+  $('#tree-filter').value = '';
   treeEl.scrollTop = 0;
   setModel(m);
   $('#empty').hidden = true;
