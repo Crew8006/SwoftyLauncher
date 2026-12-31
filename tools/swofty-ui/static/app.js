@@ -1895,29 +1895,40 @@ function startDoc(m) {
   document.title = `${baseName(m.origin.label)} · Swofty UI`;
 }
 
+let openSeq = 0;
+
 async function openScene(short, erp) {
+  const seq = ++openSeq;
   try {
     const m = await api(`/api/open?eaid=${encodeURIComponent(short)}${erp ? '&erp=' + encodeURIComponent(erp) : ''}`);
+    if (seq !== openSeq) return;
     startDoc(m);
   } catch (err) {
-    toast(err.message, 'err');
+    if (seq === openSeq) toast(err.message, 'err');
   }
 }
 
 async function openFile(path) {
+  const seq = ++openSeq;
   try {
-    startDoc(await api(`/api/open-file?path=${encodeURIComponent(path)}`));
+    const m = await api(`/api/open-file?path=${encodeURIComponent(path)}`);
+    if (seq !== openSeq) return;
+    startDoc(m);
   } catch (err) {
-    toast(err.message, 'err');
+    if (seq === openSeq) toast(err.message, 'err');
   }
 }
 
 async function uploadFile(file) {
+  const seq = ++openSeq;
   try {
     const buf = await file.arrayBuffer();
-    startDoc(await api(`/api/upload?name=${encodeURIComponent(file.name)}`, buf));
+    if (seq !== openSeq) return;
+    const m = await api(`/api/upload?name=${encodeURIComponent(file.name)}`, buf);
+    if (seq !== openSeq) return;
+    startDoc(m);
   } catch (err) {
-    toast(err.message, 'err');
+    if (seq === openSeq) toast(err.message, 'err');
   }
 }
 
