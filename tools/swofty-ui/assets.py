@@ -7,6 +7,7 @@ Chain (all resources live in the UI ERPs):
   .material        GfxMaterialRes: shader, cbuffer params (me_colour, ...), texture .tif refs
   .tif             GfxSRVResource -> .tif.image (GfxSurfaceRes: hdr frag0, top mip frag1, BC7)
 """
+import math
 import re
 import struct
 import threading
@@ -182,10 +183,14 @@ class AssetResolver:
             if stride < 12:
                 raise ValueError(f'unexpected position stride {stride}')
             verts = [list(struct.unpack_from('<3f', data, i * stride)) for i in range(count)]
+            if not all(math.isfinite(x) for p in verts for x in p):
+                raise ValueError('mesh vertex position is not a finite number')
             uv = None
             for st, cnt, d in bufs[1:]:
                 if st == 8 and cnt == count:
                     uv = [list(struct.unpack_from('<2f', d, i * 8)) for i in range(cnt)]
+                    if not all(math.isfinite(x) for p in uv for x in p):
+                        raise ValueError('mesh texture coordinate is not a finite number')
                     break
             idx = list(range(count))
             if mesh['ib']:
