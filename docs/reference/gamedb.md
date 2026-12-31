@@ -32,6 +32,7 @@
 | [Tyre tables](/reference/gamedb/tyre-tables) | Tyre ranges, compounds per track, sets per session, required tyres and stops, with the stock values |
 | [Driving display tables](/reference/gamedb/display-tables) | Proximity arrows, warnings, colours of the racing line, the rear light and the reset to the track, with the stock values |
 | [Key schema](/reference/gamedb/schema) | Fields, types and examples for the main tables (generated) |
+| [Attribute and effect tables](/reference/gamedb/effect-tables) | The attributes a career keeps, and the triggers, mods and effects that change them |
 | [Objective and accolade tables](/reference/gamedb/objective-tables) | Objectives per race length and the career accolades of drivers and teams, with the stock values |
 | [Specialist tables](/reference/gamedb/specialist-tables) | The six specialists of the career: perks, relationship and the success of the AI drivers, with the stock values |
 | [Career money tables](/reference/gamedb/career-money-tables) | Start money, budgets, sponsor and contract money, team renown and driver recognition, with the stock values |
