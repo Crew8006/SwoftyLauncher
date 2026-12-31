@@ -1766,6 +1766,7 @@ window.addEventListener('keydown', (ev) => {
   if (mod && ev.key.toLowerCase() === 'y') { ev.preventDefault(); redo(); return; }
   if (mod && ev.key.toLowerCase() === 'd') { ev.preventDefault(); doClone(); return; }
   if (mod) return;
+  if (ev.key === ' ' && ev.target.matches && ev.target.matches(':focus-visible')) return;
   if (ev.key === ' ') { S.space = true; cv.className = 'grab'; ev.preventDefault(); return; }
   if (ev.key === 'Delete' || ev.key === 'Backspace') { doDelete(); return; }
   if (ev.key === 'f' || ev.key === 'F') { if (ev.shiftKey) fitSelection(); else fitScene(); return; }
@@ -1777,6 +1778,11 @@ window.addEventListener('keydown', (ev) => {
   const arrows = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
   if (arrows[ev.key] && S.sel) { ev.preventDefault(); nudge(...arrows[ev.key]); }
 });
+
+// A button clicked with the mouse gives focus back, so the next space pans instead of pressing it again.
+window.addEventListener('click', (ev) => {
+  if (ev.detail > 0) ev.target.closest('button')?.blur();
+}, true);
 
 window.addEventListener('keyup', (ev) => {
   if (ev.key === ' ') { S.space = false; cv.className = ''; }
