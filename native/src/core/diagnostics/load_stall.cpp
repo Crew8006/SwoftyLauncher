@@ -8,6 +8,7 @@
 #include "core/diagnostics/session_freeze.hpp"
 #include "core/diagnostics/session_freeze_logic.hpp"
 #include "core/diagnostics/start_watch_logic.hpp"
+#include "core/diagnostics/steps.hpp"
 #include "core/diagnostics/window_watch_logic.hpp"
 #include "core/frontend/view_state.hpp"
 #include "core/render/d3d12_hooks.hpp"
@@ -219,6 +220,16 @@ void tell_silent(bool silent, uint64_t now)
     }
 }
 
+double seconds_since_process_start()
+{
+    FILETIME created{}, exited, kernel, user, now{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+        return 0;
+    GetSystemTimeAsFileTime(&now);
+    auto ticks = [](const FILETIME &t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+    return double(ticks(now) - ticks(created)) / 1e7;
+}
+
 // Sends the window nothing and takes no lock of the game's threads, which a frozen game may hold.
 void look_at_start()
 {
@@ -236,6 +247,13 @@ void look_at_start()
     const bool presented = wnd != nullptr;
     if (!wnd)
         EnumWindows(own_window, reinterpret_cast<LPARAM>(&wnd));
+    // Until there is a window Windows has nothing to call not responding, so no line says nothing about that time.
+    static bool had_window;
+    if (wnd && !had_window) {
+        had_window = true;
+        swofty::log("[start] the game window watch has a window from %.1f s after the process started",
+                    seconds_since_process_start());
+    }
     sw::Look l;
     l.now = now;
     if (wnd) {
@@ -249,7 +267,10 @@ void look_at_start()
         else if (render::d3d12::thread_in_paint(thread, l.now, l.place_ms))
             l.place = sw::Place::paint;
     }
-    char line[320];
+    char after[128];
+    if (wnd && perf::last_ran(after, sizeof after))
+        l.after = after;
+    char line[480];
     if (start.line(l, line, sizeof line))
         swofty::log("%s", line);
     if (start.finish(due, now, line, sizeof line))
