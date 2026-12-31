@@ -371,6 +371,8 @@ def resolve_key(doc, key):
 
 def coerce(vtype, value, old):
     if vtype in ('vec3', 'vec4', 'quat'):
+        if not isinstance(value, (list, tuple)):
+            raise ValueError(f'{vtype} needs a list of numbers')
         vals = [float(x) for x in value]
         if len(vals) < 4:
             pad = list(old)[len(vals):4] if isinstance(old, list) else []
