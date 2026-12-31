@@ -2046,7 +2046,7 @@ function renderPalette() {
   const q = $('#palette-input').value.trim().toLowerCase();
   const cat = S.catalog;
   pal.items = [];
-  if (/^([/~]|[a-z]:[\\/]|\\\\)/.test(q)) {
+  if (/^([/~]|[a-z]:[\\/]|\\\\)|\.{1,2}[\\/]/.test(q)) {
     pal.items.push({ file: $('#palette-input').value.trim() });
   }
   if (cat) {
