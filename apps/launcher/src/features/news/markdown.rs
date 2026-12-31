@@ -485,6 +485,17 @@ fn closing(rest: &str, marker: &str) -> Option<usize> {
     None
 }
 
+#[cfg(test)]
+mod regression_description_links {
+    use super::*;
+    #[test]
+    fn description_links() {
+        let spans = inline("[track](https://example.org/Spa_(track))!");
+        assert_eq!(spans[0].link.as_deref(), Some("https://example.org/Spa_(track)"));
+        assert_eq!(spans[1].text, "!");
+    }
+}
+
 fn bracketed(rest: &str) -> Option<(&str, &str, usize)> {
     let mut depth = 0;
     let close = rest.char_indices().find_map(|(i, c)| {
@@ -496,7 +507,15 @@ fn bracketed(rest: &str) -> Option<(&str, &str, usize)> {
         (depth == 0).then_some(i)
     })?;
     let after = rest[close + 1..].strip_prefix('(')?;
-    let end = after.find(')')?;
+    let mut nesting = 1;
+    let end = after.char_indices().find_map(|(i, c)| {
+        match c {
+            '(' => nesting += 1,
+            ')' => nesting -= 1,
+            _ => {}
+        }
+        (nesting == 0).then_some(i)
+    })?;
     let target = after[..end].split_whitespace().next().unwrap_or_default();
     let target = target
         .strip_prefix('<')
@@ -669,7 +688,7 @@ mod tests {
                     false,
                     Some("https://launcher.swofty.net/using/mods")
                 ),
-                (" or x).", false, false, None),
+                (" or x.", false, false, None),
             ]
         );
     }
@@ -858,7 +877,7 @@ mod tests {
         let text: Vec<String> = cells.iter().map(|c| plain(c)).collect();
         assert_eq!(
             text,
-            ["alert(1)", "", "", "x)", "bold", "a", "", "https://ok.example"]
+            ["alert(1)", "", "", "x", "bold", "a", "", "https://ok.example"]
         );
     }
 
