@@ -315,8 +315,11 @@ class Handler(BaseHTTPRequestHandler):
         path = os.path.abspath(os.path.expanduser(q.get('path', '')))
         if not os.path.isfile(path):
             raise ValueError(f'no such file: {path}')
-        with open(path, 'rb') as f:
-            data = f.read(MAX_BODY + 1)
+        try:
+            with open(path, 'rb') as f:
+                data = f.read(MAX_BODY + 1)
+        except OSError as ex:
+            raise ValueError(f'cannot read {path}: {ex.strerror or ex}')
         if len(data) > MAX_BODY:
             raise ValueError('file too large for an .idf')
         origin = {'kind': 'file', 'file': path, 'label': os.path.basename(path)}
