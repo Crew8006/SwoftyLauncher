@@ -69,10 +69,14 @@ def parse_material(data):
             if at + size > len(cb):
                 continue
             if f[1] == FLOAT4 or size == 16:
-                params[name] = [round(x, 5) for x in struct.unpack_from('<4f', cb, at)]
+                vals = struct.unpack_from('<4f', cb, at)
+                if all(math.isfinite(x) for x in vals):
+                    params[name] = [round(x, 5) for x in vals]
             elif size == 4:
                 if f[1] == 3:
-                    params[name] = round(struct.unpack_from('<f', cb, at)[0], 5)
+                    val = struct.unpack_from('<f', cb, at)[0]
+                    if math.isfinite(val):
+                        params[name] = round(val, 5)
                 else:
                     params[name] = struct.unpack_from('<I', cb, at)[0]
     except (struct.error, ValueError):
