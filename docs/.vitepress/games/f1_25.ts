@@ -330,6 +330,7 @@ export default {
                 { text: "Race tables", link: "/reference/gamedb/race-tables", icon: "file" },
                 { text: "Damage and mistake tables", link: "/reference/gamedb/damage-tables", icon: "file" },
                 { text: "Practice programme tables", link: "/reference/gamedb/practice-tables", icon: "file" },
+                { text: "Race highlight tables", link: "/reference/gamedb/highlight-tables", icon: "file" },
                 { text: "Tools", link: "/reference/gamedb/tools", icon: "file" },
                 { text: "Career calendar tables", link: "/reference/gamedb/calendar-tables", icon: "file" },
                 { text: "Championship and trophy tables", link: "/reference/gamedb/championship-tables", icon: "file" },

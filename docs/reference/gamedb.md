@@ -19,6 +19,7 @@
 | [Race tables](/reference/gamedb/race-tables) | Penalties, safety car, red flag, damage, breakdowns, pit stops and tyre wear, with the stock values |
 | [Damage and mistake tables](/reference/gamedb/damage-tables) | Damage levels, garage repairs, and the spins, lock-ups and faults of the AI per track, with the stock values |
 | [Practice programme tables](/reference/gamedb/practice-tables) | Targets of the practice programmes per track and season, and the passive objectives, with the stock values |
+| [Race highlight tables](/reference/gamedb/highlight-tables) | Which moments the game picks for the highlights after a race, and the beauty shots per track, with the stock values |
 | [Tools](/reference/gamedb/tools) | The formats crate, the launcher's database stage, the Python tools |
 | [Career calendar tables](/reference/gamedb/calendar-tables) | Race dates, season lengths, career seasons and activities, with the stock values |
 | [Championship and trophy tables](/reference/gamedb/championship-tables) | The championships and careers of the game, their calendars, and the trophies |
