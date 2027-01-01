@@ -1181,6 +1181,188 @@ fn the_deferred_delete_never_touches_the_new_folder() {
     assert!(old.exists());
 }
 
+/// A finished move whose old folder is still to be deleted.
+fn switched_move(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+    let (default, to, old) = copied_move(name);
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    (default, to, old)
+}
+
+fn kept(default: &Path, old: &Path) {
+    assert_eq!(finish_delete(default), None);
+    whole(old);
+    assert!(delete_pending(default));
+}
+
+#[test]
+fn the_old_folder_stays_while_the_new_drive_is_gone_and_goes_once_it_is_back() {
+    let (default, to, old) = switched_move("delete-drive-gone");
+    let unplugged = to.with_file_name("unplugged");
+    std::fs::rename(&to, &unplugged).unwrap();
+    kept(&default, &old);
+    kept(&default, &old);
+    std::fs::rename(&unplugged, &to).unwrap();
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists() && !delete_pending(&default));
+    whole(&to);
+}
+
+#[test]
+fn the_old_folder_stays_while_the_new_one_is_empty_and_is_offered() {
+    let (default, to, old) = switched_move("delete-new-empty");
+    write(
+        &old.join("addons/mine/swofty.json"),
+        r#"{"id":"a.mine","name":"Mine"}"#,
+    );
+    std::fs::remove_dir_all(&to).unwrap();
+    std::fs::create_dir(&to).unwrap();
+    kept(&default, &old);
+    let offered = super::find::candidates(&loc(&default), &[], &[]);
+    assert!(offered.iter().any(|f| same_path(&f.path, &old)), "{offered:?}");
+    let log = read(&default.with_file_name("swofty-data-move.log"));
+    assert!(log.contains("keeping the old folder"), "{log}");
+}
+
+#[test]
+fn the_old_folder_stays_while_the_new_one_lacks_the_saves() {
+    let (default, to, old) = switched_move("delete-new-incomplete");
+    std::fs::remove_dir_all(to.join("saves")).unwrap();
+    kept(&default, &old);
+    write(&to.join("saves/career/one.bin"), "back");
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists());
+}
+
+#[test]
+fn the_old_folder_stays_while_the_default_one_points_elsewhere() {
+    let (default, to, old) = switched_move("delete-link-elsewhere");
+    link::remove(&default).unwrap();
+    std::fs::create_dir(&default).unwrap();
+    kept(&default, &old);
+    std::fs::remove_dir(&default).unwrap();
+    link::create(&to, &default).unwrap();
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists());
+}
+
+#[test]
+fn the_old_folder_in_use_again_is_never_deleted() {
+    let (default, _, old) = switched_move("delete-old-in-use");
+    link::remove(&default).unwrap();
+    link::create(&old, &default).unwrap();
+    assert_eq!(finish_delete(&default), Some(None));
+    whole(&old);
+    assert!(!delete_pending(&default));
+}
+
+fn logged(default: &Path, what: &str) {
+    let log = read(&default.with_file_name("swofty-data-move.log"));
+    assert!(log.contains(what), "{what} missing from {log}");
+}
+
+#[test]
+fn the_old_folder_stays_while_the_new_one_has_only_some_of_its_files() {
+    let (default, _, old) = switched_move("delete-some-files");
+    write(&old.join("addons/second/swofty.json"), "{}");
+    write(&old.join("saves/career/two.bin"), "two");
+    kept(&default, &old);
+    logged(&default, "lacks 2 of its names");
+    logged(&default, "two.bin");
+}
+
+/// A folder that holds each kind of data, none of it the old folder's saves or add-ons.
+fn filled_with_other_data(to: &Path, profile: &str) {
+    std::fs::remove_dir_all(to).unwrap();
+    write(&to.join("config.json"), "{}");
+    write(&to.join("state/launcher-app.log"), "started");
+    write(&to.join("addons/other/swofty.json"), "{}");
+    write(&to.join("profiles").join(profile), "{}");
+    write(&to.join("saves/other/new.bin"), "new");
+}
+
+#[test]
+fn the_old_folder_stays_after_an_emptied_new_one_was_written_into_again() {
+    let (default, to, old) = switched_move("delete-refilled");
+    filled_with_other_data(&to, "default.json");
+    kept(&default, &old);
+    logged(&default, "lacks");
+}
+
+#[test]
+fn the_old_folder_stays_while_another_swofty_folder_is_at_the_new_place() {
+    let (default, to, old) = switched_move("delete-another-folder");
+    filled_with_other_data(&to, "friend.json");
+    kept(&default, &old);
+    logged(&default, "classic-seasons");
+}
+
+#[cfg(unix)]
+#[test]
+fn the_old_folder_stays_while_a_file_cannot_be_read_or_listed() {
+    use std::os::unix::fs::PermissionsExt;
+    if is_root() {
+        return;
+    }
+    let (default, to, old) = switched_move("delete-unreadable");
+    let closed = |path: PathBuf, open: u32| {
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o0)).unwrap();
+        assert_eq!(finish_delete(&default), None, "{}", path.display());
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(open)).unwrap();
+        whole(&old);
+    };
+    closed(to.join("saves/career/one.bin"), 0o644);
+    closed(old.join("profiles/default.json"), 0o644);
+    closed(to.join("saves/career"), 0o755);
+    logged(&default, "can't be compared");
+    assert_eq!(finish_delete(&default), Some(None));
+}
+
+#[test]
+fn folders_a_swap_left_do_not_keep_the_old_folder() {
+    let (default, _, old) = switched_move("delete-swap-folders");
+    for folder in [
+        "addons/.old-a.mine-7-0",
+        "addons/.installing-a.mine",
+        "addons/.importing-7-0",
+        "games/f1_manager_24/addons/.staging-a.other",
+        "games/f1_manager_24/addons/.gone-a.other-7-1",
+        "games/overcooked_2/addons/.unpack-7-0",
+    ] {
+        write(&old.join(folder).join("swofty.json"), "{}");
+    }
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists());
+}
+
+#[test]
+fn the_old_folder_stays_while_the_new_one_lacks_a_career_snapshot() {
+    let (default, to, old) = switched_move("delete-career-vault");
+    let snapshot = "career-vault/steam-1/snapshots/one.json";
+    write(&old.join(snapshot), "{}");
+    kept(&default, &old);
+    logged(&default, "career-vault");
+    write(&to.join(snapshot), "{}");
+    assert_eq!(finish_delete(&default), Some(None));
+    assert!(!old.exists());
+}
+
+#[test]
+fn a_later_move_notes_the_old_folder_that_was_still_waiting() {
+    let (default, to, old) = switched_move("delete-replaced-record");
+    let again = to.with_file_name("Again");
+    let p = plan(&loc(&default), &again, &OTHER_DRIVE).unwrap();
+    move_data(&p, &OTHER_DRIVE, &Quiet, &no_cancel()).unwrap();
+    recover(&default, &OTHER_DRIVE).unwrap().unwrap();
+    let noted = history::entries(&default);
+    assert!(
+        noted
+            .iter()
+            .any(|e| same_path(&e.path, &old) && e.why.contains("another move")),
+        "{noted:?}"
+    );
+    whole(&old);
+}
+
 #[test]
 fn recovery_is_logged_next_to_the_journal() {
     let (default, _, _) = copied_move("logged");
