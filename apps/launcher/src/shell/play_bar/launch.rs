@@ -140,8 +140,19 @@ impl Shell {
         }
         let (text, colour) = match self.play_state() {
             PlayState::Running => (tr("Running"), p.success),
-            PlayState::Launching | PlayState::Preparing => (tr("Starting…"), p.accent_hi),
-            PlayState::Building => (tr("Building…"), p.warning),
+            PlayState::Launching | PlayState::Preparing => {
+                let stage = self.launching.launch.as_ref().and_then(|l| l.stage.as_deref());
+                (stage.unwrap_or_else(|| tr("Starting…")), p.accent_hi)
+            }
+            PlayState::Building => {
+                if self.launching.cancelling {
+                    return (tr("Cancelling the build…").to_owned(), p.warning);
+                }
+                if let Some(build) = &self.game.build {
+                    return (crate::ui::format::capitalised(&build.progress()), p.warning);
+                }
+                (tr("Building…"), p.warning)
+            }
             PlayState::Restoring => (tr("Restoring…"), p.warning),
             PlayState::Crashed(_) => (tr("Crashed"), p.error),
             PlayState::Elsewhere(_) => (tr("Running elsewhere"), p.warning),
@@ -217,7 +228,7 @@ impl Shell {
     /// or as a dot on the game's picture where the bar is short.
     pub(crate) fn launch_control(
         &self,
-        name: bool,
+        game_width: Option<f32>,
         spot: StatusSpot,
         update_word: bool,
         p: Palette,
@@ -233,6 +244,8 @@ impl Shell {
             StatusSpot::Art => (None, status),
             _ => (status, None),
         };
+        let width = game_width.unwrap_or_default();
+        let name = width > 0.;
         let tone_dot = match &on_art {
             Some(s) => Some(s.colour),
             None => (!name && tone != p.text_muted).then_some(tone),
@@ -255,7 +268,7 @@ impl Shell {
                 d.child(
                     v_flex()
                         .min_w_0()
-                        .max_w(px(170.))
+                        .w(px(width))
                         .gap(px(2.))
                         .child(
                             div()
@@ -270,8 +283,7 @@ impl Shell {
                                 .line_height(line_px(14.))
                                 .text_color(tone)
                                 .truncate()
-                                .child(line.clone())
-                                .enter(SharedString::from(format!("launch-line-{line}")), Enter::Fade),
+                                .child(line.clone()),
                         ),
                 )
             })
@@ -302,6 +314,9 @@ impl Shell {
                 this.navigation.cursor = None;
                 this.open_popover(Popover::Game, cx);
             }))
+            .when(on_art.is_none(), |d| {
+                d.tooltip(move |window, cx| Tooltip::new(line.clone()).build(window, cx))
+            })
             .when_some(on_art, |d, s| {
                 d.tooltip(move |window, cx| Tooltip::new(s.tip.clone()).build(window, cx))
             })
